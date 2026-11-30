@@ -22,7 +22,6 @@ App.financeiro = (() => {
   const PAGAMENTOS = { debito: 'Débito', credito: 'Cartão de crédito (a prazo)', carne: 'Carnê', pix: 'Pix / dinheiro' };
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const DIAS_PLANEJADOS = 30;
-  const CORTE_DIA = 19; // salário no dia 5 e no dia 20: o mês se divide em até o dia 19 e do dia 20 em diante
   // Cores das fatias (categóricas, distintas nos dois temas).
   const CORES = ['#c8102e', '#1d5fa8', '#0d7a48', '#c2410c', '#7e22ce', '#0f766e', '#be185d', '#a16207', '#4b5563', '#0891b2', '#65a30d', '#9333ea'];
   const estado = { mes: App.hoje().slice(0, 7), aba: 'caixa', grafico: 'categoria', fatia: null };
@@ -222,27 +221,11 @@ App.financeiro = (() => {
           onclick: async () => { if (App.confirmar(`Excluir "${item.descricao}" (${brl(item.valor)})?`) && await salvarErro(remover(item))) redesenhar(); } }, App.icone('lixeira'))));
   }
 
-  // Lançamentos do mês divididos no dia 19 (salário dia 5 e dia 20), com o total de cada parte.
+  // Lançamentos do mês em ordem de data, do início ao fim do mês.
   function listaDoMes(itens, redesenhar) {
     if (!itens.length) return el('p', { class: 'vazio', text: 'Nenhum lançamento neste mês.' });
-    const dia = i => Number(i.data.slice(8));
-    const subtotal = (rotulo, l) => {
-      const e = soma(l.filter(i => i.tipo === 'entrada')); const s = soma(l.filter(i => i.tipo === 'saida')); const p = soma(l.filter(i => i.tipo === 'poupanca'));
-      const saldo = centavos(e - s - p);
-      return el('li', { class: 'subtotal-periodo' },
-        el('strong', { text: rotulo }),
-        el('span', { class: 'subtotal-numeros' },
-          el('span', { class: 'positivo', text: `+ ${brl(e)}` }),
-          el('span', { class: 'negativo', text: `− ${brl(s)}` }),
-          p ? el('span', { text: `→ ${brl(p)} guardado` }) : null,
-          el('strong', { class: saldo < 0 ? 'negativo' : '', text: `Saldo ${brl(saldo)}` })));
-    };
-    const antes = itens.filter(i => dia(i) <= CORTE_DIA); const depois = itens.filter(i => dia(i) > CORTE_DIA);
-    return el('ul', { class: 'lista-lancamentos' },
-      antes.map(i => linhaItem(i, redesenhar)),
-      subtotal(`Dia 1 ao ${CORTE_DIA}`, antes),
-      depois.map(i => linhaItem(i, redesenhar)),
-      subtotal(`Dia ${CORTE_DIA + 1} ao fim do mês`, depois));
+    const ordenados = [...itens].sort((x, y) => x.data.localeCompare(y.data));
+    return el('ul', { class: 'lista-lancamentos' }, ordenados.map(i => linhaItem(i, redesenhar)));
   }
 
   // ---- gráfico de pizza interativo ----
