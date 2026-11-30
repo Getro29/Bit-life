@@ -911,3 +911,26 @@ main:focus, main:focus-visible { outline: none; }
 .pizza-legenda-item { text-transform: none; letter-spacing: normal; font-family: var(--fonte); font-size: .85rem; border: 0; }
 .pizza-legenda-item .dica { white-space: nowrap; }
 @media (min-width: 561px) { .pizza-figura { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); } }
+
+/* Radar 3D: detalhe por cima do gráfico (não muda a altura do cartão) */
+.radar-figura { position: relative; }
+.radar-detalhe { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(100%, 360px); z-index: 2; box-shadow: var(--sombra); pointer-events: none; }
+.radar-base { fill: var(--primaria); fill-opacity: .08; stroke: var(--primaria); stroke-opacity: .35; stroke-width: 1; }
+.radar-lado { fill: var(--primaria); fill-opacity: .28; stroke: var(--primaria); stroke-opacity: .6; stroke-width: 1; stroke-linejoin: round; }
+.radar-3d .radar-area { fill-opacity: .55; transform: none; }
+
+/* Editar hábitos e métricas: linhas compactas */
+.lista-editavel .lista-simples li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; }
+.lista-editavel .lista-simples li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.lista-editavel .acoes { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+.lista-editavel select.pequeno { width: auto; min-width: 0; padding: 3px 24px 3px 8px; font-size: .82rem; height: auto; box-shadow: none; border-width: 1px; }
+.lista-editavel button.link-acao { background: none; border: 0; box-shadow: none !important; color: var(--texto-suave); padding: 4px 6px; font-size: .8rem; font-weight: 600; text-decoration: underline; }
+.lista-editavel button.link-acao:hover { color: var(--primaria); }
+.lista-editavel button.icone { padding: 4px; box-shadow: none !important; border: 0; background: none; }
+.lista-editavel .campo-linha { align-items: end; gap: 8px; flex-wrap: wrap; }
+.radar-figura { max-width: none; container-type: inline-size; }
+.radar-3d { max-width: 460px; margin: 0 auto; display: block; }
+@container (min-width: 620px) { .radar-detalhe { left: auto; right: 0; top: 0; bottom: auto; transform: none; width: 240px; } .radar-3d { margin-left: 0; } }
+.radar-detalhe li { grid-template-columns: minmax(0, 1fr) 56px 36px; }
+.lista-editavel select.pequeno { width: 128px; }
+.espaco-icone { display: inline-block; width: 26px; }

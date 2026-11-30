@@ -95,28 +95,68 @@ App.perfil = (() => {
     return { dias: dias.length, eixos: [eixo('saude', 'Saúde'), eixo('estudo', 'Estudo'), eixo('diversao', 'Diversão'), eixo('social', 'Socialização')] };
   }
 
-  // Radar em SVG. O losango externo é 100%; anéis a cada 25%.
-  // Interativo: passar o mouse, focar (Tab) ou clicar numa área mostra o que entrou na conta.
+  // Radar em 3D (SVG com projeção feita à mão): o losango externo é 100%, anéis a cada 25%,
+  // a área sai do chão como um bloco e tudo gira devagar. Passar o mouse, focar (Tab) ou clicar numa
+  // área pausa o giro e mostra, por cima do gráfico, o que entrou na conta.
   function radar() {
     const r = equilibrio();
     if (!r) return el('p', { class: 'vazio', text: 'Faça o primeiro check-in em Hábitos para o gráfico aparecer.' });
     const NS = 'http://www.w3.org/2000/svg';
     const no = (tag, at = {}, ...filhos) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) n.setAttribute(k, v); n.append(...filhos); return n; };
-    const C = 150; const R = 92; const n = r.eixos.length;
-    const ponto = (i, f) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [C + Math.cos(a) * R * f, C + Math.sin(a) * R * f]; };
-    const poligono = f => r.eixos.map((_, i) => ponto(i, typeof f === 'function' ? f(i) : f).join(',')).join(' ');
+    const C = 150; const CY = 140; const R = 100; const n = r.eixos.length;
+    const INCL = Math.cos(1.0); const ALT = 26; // inclinação da vista e altura do bloco
+    const frac = i => Math.max(0.04, r.eixos[i].valor / 100);
+    let giro = 0;
+    // (i, f, z) → ponto na tela. z = altura (0 no chão).
+    const proj = (i, f, z = 0) => { const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n + giro; return [C + Math.cos(ang) * R * f, CY + Math.sin(ang) * R * f * INCL - z, Math.sin(ang)]; };
+    const pts = l => l.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
     const descricao = `Equilíbrio dos últimos ${r.dias} dias: ` + r.eixos.map(e => `${e.nome} ${e.valor}%`).join(', ') + '.';
-    const svg = no('svg', { viewBox: '-70 0 440 300', class: 'radar', role: 'group', 'aria-label': descricao });
-    [0.25, 0.5, 0.75, 1].forEach(f => svg.append(no('polygon', { points: poligono(f), class: 'radar-anel' + (f === 1 ? ' externo' : '') })));
-    r.eixos.forEach((_, i) => { const [x, y] = ponto(i, 1); svg.append(no('line', { x1: C, y1: C, x2: x, y2: y, class: 'radar-eixo' })); });
-    const area = no('polygon', { points: poligono(i => Math.max(0.03, r.eixos[i].valor / 100)), class: 'radar-area' });
-    svg.append(area);
+    const svg = no('svg', { viewBox: '-70 10 440 250', class: 'radar radar-3d', role: 'group', 'aria-label': descricao });
+    const aneis = [0.25, 0.5, 0.75, 1].map(f => no('polygon', { class: 'radar-anel' + (f === 1 ? ' externo' : '') }));
+    const eixos = r.eixos.map(() => no('line', { class: 'radar-eixo' }));
+    const base = no('polygon', { class: 'radar-base' });
+    const lados = r.eixos.map(() => no('polygon', { class: 'radar-lado' }));
+    const grupoLados = no('g');
+    const topo = no('polygon', { class: 'radar-area' });
+    svg.append(...aneis, ...eixos, base, grupoLados, topo);
 
     const detalhe = el('div', { class: 'radar-detalhe', role: 'status', 'aria-live': 'polite', hidden: true });
-    let fixo = null;
-    const grupos = [];
+    let fixo = null; let sobre = null;
+    const itens = r.eixos.map((e, i) => {
+      const alvo = no('circle', { r: 14, class: 'radar-alvo' });
+      const ponto = no('circle', { r: 5, class: 'radar-ponto' });
+      const nome = no('tspan', { class: 'radar-nome' }, e.nome);
+      const valor = no('tspan', { class: 'radar-valor', dx: 6 }, `${e.valor}%`);
+      const texto = no('text', { class: 'radar-rotulo' }, nome, valor);
+      const g = no('g', { class: 'radar-item', tabindex: 0, role: 'button', 'aria-label': `${e.nome}: ${e.valor}%. Ver detalhes` }, alvo, ponto, texto);
+      svg.append(g);
+      return { g, alvo, ponto, texto };
+    });
+
+    function desenhar() {
+      aneis.forEach((a, k) => a.setAttribute('points', pts(r.eixos.map((_, i) => proj(i, (k + 1) / 4)))));
+      eixos.forEach((l, i) => { const [x, y] = proj(i, 1); l.setAttribute('x1', C); l.setAttribute('y1', CY); l.setAttribute('x2', x); l.setAttribute('y2', y); });
+      const chao = r.eixos.map((_, i) => proj(i, frac(i)));
+      const alto = r.eixos.map((_, i) => proj(i, frac(i), ALT));
+      base.setAttribute('points', pts(chao));
+      topo.setAttribute('points', pts(alto));
+      // paredes: as de trás primeiro (profundidade = seno do ângulo médio)
+      const ordem = lados.map((l, i) => { const j = (i + 1) % n; l.setAttribute('points', pts([chao[i], chao[j], alto[j], alto[i]])); return [l, chao[i][2] + chao[j][2]]; })
+        .sort((x, y) => x[1] - y[1]).map(x => x[0]);
+      grupoLados.replaceChildren(...ordem);
+      itens.forEach((it, i) => {
+        const [x, y] = proj(i, frac(i), ALT);
+        it.alvo.setAttribute('cx', x); it.alvo.setAttribute('cy', y);
+        it.ponto.setAttribute('cx', x); it.ponto.setAttribute('cy', y);
+        const [lx, ly] = proj(i, 1.22);
+        const ancora = Math.abs(lx - C) < 30 ? 'middle' : lx > C ? 'start' : 'end';
+        it.texto.setAttribute('x', lx.toFixed(1)); it.texto.setAttribute('y', (ly + (ly > CY ? 14 : -2)).toFixed(1));
+        it.texto.setAttribute('text-anchor', ancora);
+      });
+    }
+
     const mostrar = i => {
-      grupos.forEach((g, j) => g.classList.toggle('ativo', j === i));
+      itens.forEach((it, j) => it.g.classList.toggle('ativo', j === i));
       if (i == null) { detalhe.hidden = true; return; }
       const e = r.eixos[i];
       detalhe.hidden = false;
@@ -124,29 +164,28 @@ App.perfil = (() => {
         e.partes.length ? el('ul', {}, e.partes.map(x => el('li', {}, el('span', { text: x.nome }), el('span', { class: 'radar-detalhe-barra' }, el('span', { style: `width:${x.valor}%` })), el('span', { class: 'dica', text: `${x.valor}%` }))))
           : el('p', { class: 'dica', text: 'Nada conta nesta área ainda. Em Hábitos, escolha a área dos seus hábitos.' }));
     };
-    r.eixos.forEach((e, i) => {
-      const [x, y] = ponto(i, Math.max(0.03, e.valor / 100));
-      const [lx, ly] = ponto(i, 1.2);
-      const ancora = Math.abs(lx - C) < 4 ? 'middle' : lx > C ? 'start' : 'end';
-      const lado = ancora !== 'middle';
-      const g = no('g', { class: 'radar-item', tabindex: 0, role: 'button', 'aria-label': `${e.nome}: ${e.valor}%. Ver detalhes` },
-        no('circle', { cx: x, cy: y, r: 14, class: 'radar-alvo' }),
-        no('circle', { cx: x, cy: y, r: 5, class: 'radar-ponto' }),
-        no('text', { x: lx, y: ly + (ly < C ? -4 : ly > C + 4 ? 14 : -4), 'text-anchor': ancora, class: 'radar-rotulo' },
-          no('tspan', { class: 'radar-nome' }, e.nome),
-          no('tspan', lado ? { x: lx, dy: 16, class: 'radar-valor' } : { dx: 6, class: 'radar-valor' }, `${e.valor}%`)));
-      g.addEventListener('mouseenter', () => mostrar(i));
-      g.addEventListener('mouseleave', () => mostrar(fixo));
-      g.addEventListener('focus', () => mostrar(i));
-      g.addEventListener('blur', () => mostrar(fixo));
+    itens.forEach((it, i) => {
+      it.g.addEventListener('mouseenter', () => { sobre = i; mostrar(i); });
+      it.g.addEventListener('mouseleave', () => { sobre = null; mostrar(fixo); });
+      it.g.addEventListener('focus', () => { sobre = i; mostrar(i); });
+      it.g.addEventListener('blur', () => { sobre = null; mostrar(fixo); });
       const alternar = () => { fixo = fixo === i ? null : i; mostrar(fixo ?? i); };
-      g.addEventListener('click', alternar);
-      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternar(); } });
-      grupos.push(g); svg.append(g);
+      it.g.addEventListener('click', alternar);
+      it.g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternar(); } });
     });
-    // Animação: a área cresce do centro (só na primeira vez que aparece).
-    if (!App.animacao.reduzido()) area.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-      { duration: 600, delay: 150, easing: 'cubic-bezier(.05, .7, .1, 1)', fill: 'backwards' });
+
+    desenhar();
+    // Giro contínuo (uma volta a cada 40 s); para quando o gráfico sai da tela ou com movimento reduzido.
+    if (!App.animacao.reduzido()) {
+      let antes = null;
+      const passo = t => {
+        if (!svg.isConnected && antes !== null) return;
+        if (antes !== null && sobre == null && fixo == null) { giro += ((t - antes) / 40000) * 2 * Math.PI; desenhar(); }
+        antes = t;
+        requestAnimationFrame(passo);
+      };
+      requestAnimationFrame(passo);
+    }
     return el('figure', { class: 'radar-figura' }, svg, detalhe);
   }
 
