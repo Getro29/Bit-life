@@ -44,10 +44,27 @@ App.diario = (() => {
   }
   const habitos = () => config().habitos;
   const metricas = () => config().metricas;
-  async function salvarConfig({ habitos: hab = habitos(), metricas: met = metricas() }) {
+  // Área do equilíbrio de cada hábito/métrica (saude, estudo, diversao, social ou nenhuma).
+  // Fica em "areas" no mesmo arquivo; sem escolha, o nome decide (Treino → saúde, Socializar → social…).
+  const AREAS = [['saude', 'Saúde'], ['estudo', 'Estudo'], ['diversao', 'Diversão'], ['social', 'Socialização'], ['nenhuma', 'Não conta']];
+  function areaPadrao(nome) {
+    const s = App.slug(nome);
+    if (/exerc|treino|academia|corrida|caminhad|muscula|esporte|pedal|natac|yoga|dieta|alimenta|comer|agua|dormir|sono|medita|saude/.test(s)) return 'saude';
+    if (/estud|leitura|ler|livro|curso|idioma|ingles|revis|simulado/.test(s)) return 'estudo';
+    if (/social|amigo|familia|encontr|ligar|conversa/.test(s)) return 'social';
+    if (/jogo|game|videogame|filme|serie|anime|musica|lazer|diversao|hobby|desenh/.test(s)) return 'diversao';
+    return 'nenhuma';
+  }
+  const areas = () => App.store.obter(CONFIG)?.meta?.areas || {};
+  const area = nome => areas()[chave(nome)] || areaPadrao(nome);
+  async function salvarArea(nome, valor) {
+    const doc = App.store.obter(CONFIG);
+    return salvarConfig({ areasNovas: { ...(doc?.meta?.areas || {}), [chave(nome)]: valor } });
+  }
+  async function salvarConfig({ habitos: hab = habitos(), metricas: met = metricas(), areasNovas }) {
     const doc = App.store.obter(CONFIG);
     const corpo = doc?.corpo || 'Lista do check-in diário do Bit-life. "habitos" dão XP; "metricas" são só acompanhamento (sem XP). Cada dia fica em Diario/AAAA-MM-DD.md.\n';
-    return App.store.gravar(CONFIG, { tipo: 'config_habitos', ...(doc?.meta || {}), habitos: hab, metricas: met }, corpo);
+    return App.store.gravar(CONFIG, { tipo: 'config_habitos', ...(doc?.meta || {}), habitos: hab, metricas: met, ...(areasNovas ? { areas: areasNovas } : {}) }, corpo);
   }
   const salvarHabitos = lista => salvarConfig({ habitos: lista });
   const salvarMetricas = lista => salvarConfig({ metricas: lista });
@@ -125,5 +142,5 @@ App.diario = (() => {
     }), {});
   }
 
-  return { caminho, obter, meta, atualizar, habitos, salvarHabitos, chave, feitos, fez, alternar, sequencia, resumoMes, diasDoMes, somarEstudo, socializou, metricas, salvarMetricas, feitosXP };
+  return { AREAS, area, salvarArea, caminho, obter, meta, atualizar, habitos, salvarHabitos, chave, feitos, fez, alternar, sequencia, resumoMes, diasDoMes, somarEstudo, socializou, metricas, salvarMetricas, feitosXP };
 })();

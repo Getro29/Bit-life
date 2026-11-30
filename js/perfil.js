@@ -54,56 +54,49 @@ App.perfil = (() => {
 
   // ---------------- equilíbrio (gráfico de radar) ----------------
   // Cada eixo vai de 0 a 100% e olha os últimos 30 dias (a partir do primeiro check-in).
-  const EXERCICIO = /exerc|treino|academia|corrida|caminhad|muscula|esporte|pedal|natac|yoga/;
-  const DIETA = /dieta|alimenta|comer/;
   function diasDaJanela() {
     const hoje = App.hoje();
     const primeiro = App.store.listar({ pasta: 'Diario', tipo: 'diario' }).map(d => String(d.meta.data || d.nome)).sort()[0];
     if (!primeiro) return [];
     return Array.from({ length: DIAS }, (_, i) => App.somarDias(hoje, -i)).filter(d => d >= primeiro);
   }
+  // Cada área é a média das suas partes (0 a 1). Todo hábito e métrica entra na área escolhida em
+  // Hábitos (fração dos dias em que foi feito); "Socializar" mantém a meta de 3 dias por semana.
   function equilibrio() {
     const dias = diasDaJanela();
     if (!dias.length) return null;
-    const habitos = [...App.diario.habitos(), ...App.diario.metricas()];
-    const exerc = habitos.filter(h => EXERCICIO.test(App.slug(h)));
-    const dieta = habitos.filter(h => DIETA.test(App.slug(h)));
     const media = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
     const limitar = x => Math.max(0, Math.min(1, x));
-
-    // Saúde: dormir 7 h ou mais, se exercitar e cuidar da alimentação (hábito ou registro na Dieta).
-    const saude = media(dias.map(d => {
-      const m = App.diario.meta(d);
-      const sono = Number(m.sono_horas) >= 7 ? 1 : Number(m.sono_horas) >= 6 ? 0.5 : 0;
-      const fezExerc = exerc.some(h => App.diario.fez(d, h)) ? 1 : 0;
-      const comeu = dieta.some(h => App.diario.fez(d, h)) || App.store.obter(`Dieta/Registros/${d}.md`) ? 1 : 0;
-      return (sono + fezExerc + comeu) / 3;
-    }));
-    // Estudo: minutos cronometrados por dia, com meta de 1 hora.
-    const estudo = media(dias.map(d => limitar((Number(App.diario.meta(d).estudo_minutos) || 0) / 60)));
-    // Diversão: livros, filmes, séries e animes terminados na janela (meta: 1 por semana),
-    // e meio ponto para cada um em andamento.
+    const semanas = Math.max(1, dias.length / 7);
     const ini = dias[dias.length - 1];
-    const lazer = [...App.livros.todos(), ...App.entretenimento.todos()];
-    const terminados = lazer.filter(x => (x.meta.status === 'lido' || x.meta.status === 'visto') && String(x.meta.fim || '') >= ini).length;
-    const andamento = lazer.filter(x => x.meta.status === 'lendo' || x.meta.status === 'vendo').length;
-    const diversao = limitar((terminados + andamento * 0.5) / Math.max(1, (dias.length / 7)));
-    // Socialização: dias marcados como "Socializei", com meta de 3 por semana.
-    const social = limitar(dias.filter(d => App.diario.socializou(d)).length / Math.max(1, (dias.length * 3) / 7));
+    const partes = { saude: [], estudo: [], diversao: [], social: [] };
+
+    // Saúde: sono de 7 h ou mais (e registros na Dieta, se você usa a página).
+    partes.saude.push({ nome: 'Sono de 7 h ou mais', v: media(dias.map(d => { const h = Number(App.diario.meta(d).sono_horas); return h >= 7 ? 1 : h >= 6 ? 0.5 : 0; })) });
+    if (App.store.listar({ pasta: 'Dieta/Registros' }).length) partes.saude.push({ nome: 'Dias com registro na Dieta', v: media(dias.map(d => (App.store.obter(`Dieta/Registros/${d}.md`) ? 1 : 0))) });
+    // Estudo: tempo cronometrado (meta de 1 h por dia) e livros (meta de 1 terminado por semana; meio ponto em andamento).
+    partes.estudo.push({ nome: 'Tempo de estudo (meta 1 h/dia)', v: media(dias.map(d => limitar((Number(App.diario.meta(d).estudo_minutos) || 0) / 60))) });
+    const livros = App.livros.todos();
+    partes.estudo.push({ nome: 'Livros lidos e em leitura', v: limitar((livros.filter(x => x.meta.status === 'lido' && String(x.meta.fim || '') >= ini).length + livros.filter(x => x.meta.status === 'lendo').length * 0.5) / semanas) });
+    // Diversão: filmes, séries e animes (meta de 1 terminado por semana; meio ponto em andamento).
+    const telas = App.entretenimento.todos();
+    partes.diversao.push({ nome: 'Filmes, séries e animes', v: limitar((telas.filter(x => x.meta.status === 'visto' && String(x.meta.fim || '') >= ini).length + telas.filter(x => x.meta.status === 'vendo').length * 0.5) / semanas) });
+    // Hábitos e métricas, cada um na sua área.
+    for (const h of [...App.diario.habitos(), ...App.diario.metricas()]) {
+      const ar = App.diario.area(h);
+      if (!partes[ar]) continue;
+      const feitos = dias.filter(d => App.diario.fez(d, h)).length;
+      const v = App.slug(h) === 'socializar' ? limitar(feitos / ((dias.length * 3) / 7)) : feitos / dias.length;
+      partes[ar].push({ nome: h, v });
+    }
 
     const pct = x => Math.round(x * 100);
-    return {
-      dias: dias.length,
-      eixos: [
-        { nome: 'Saúde', valor: pct(saude), como: 'sono de 7 h ou mais, exercício e alimentação em dia' },
-        { nome: 'Estudo', valor: pct(estudo), como: 'minutos de estudo cronometrados (meta de 1 h por dia)' },
-        { nome: 'Diversão', valor: pct(diversao), como: 'livros e filmes/séries terminados (meta de 1 por semana) e em andamento' },
-        { nome: 'Socialização', valor: pct(social), como: 'dias com o hábito Socializar marcado (meta de 3 por semana)' },
-      ],
-    };
+    const eixo = (id, nome) => ({ id, nome, valor: pct(media(partes[id].map(x => x.v))), partes: partes[id].map(x => ({ nome: x.nome, valor: pct(x.v) })) });
+    return { dias: dias.length, eixos: [eixo('saude', 'Saúde'), eixo('estudo', 'Estudo'), eixo('diversao', 'Diversão'), eixo('social', 'Socialização')] };
   }
 
   // Radar em SVG. O losango externo é 100%; anéis a cada 25%.
+  // Interativo: passar o mouse, focar (Tab) ou clicar numa área mostra o que entrou na conta.
   function radar() {
     const r = equilibrio();
     if (!r) return el('p', { class: 'vazio', text: 'Faça o primeiro check-in em Hábitos para o gráfico aparecer.' });
@@ -113,28 +106,48 @@ App.perfil = (() => {
     const ponto = (i, f) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [C + Math.cos(a) * R * f, C + Math.sin(a) * R * f]; };
     const poligono = f => r.eixos.map((_, i) => ponto(i, typeof f === 'function' ? f(i) : f).join(',')).join(' ');
     const descricao = `Equilíbrio dos últimos ${r.dias} dias: ` + r.eixos.map(e => `${e.nome} ${e.valor}%`).join(', ') + '.';
-    const svg = no('svg', { viewBox: '-70 0 440 300', class: 'radar', role: 'img', 'aria-label': descricao });
+    const svg = no('svg', { viewBox: '-70 0 440 300', class: 'radar', role: 'group', 'aria-label': descricao });
     [0.25, 0.5, 0.75, 1].forEach(f => svg.append(no('polygon', { points: poligono(f), class: 'radar-anel' + (f === 1 ? ' externo' : '') })));
     r.eixos.forEach((_, i) => { const [x, y] = ponto(i, 1); svg.append(no('line', { x1: C, y1: C, x2: x, y2: y, class: 'radar-eixo' })); });
     const area = no('polygon', { points: poligono(i => Math.max(0.03, r.eixos[i].valor / 100)), class: 'radar-area' });
     svg.append(area);
+
+    const detalhe = el('div', { class: 'radar-detalhe', role: 'status', 'aria-live': 'polite', hidden: true });
+    let fixo = null;
+    const grupos = [];
+    const mostrar = i => {
+      grupos.forEach((g, j) => g.classList.toggle('ativo', j === i));
+      if (i == null) { detalhe.hidden = true; return; }
+      const e = r.eixos[i];
+      detalhe.hidden = false;
+      detalhe.replaceChildren(el('strong', { text: `${e.nome} · ${e.valor}%` }),
+        e.partes.length ? el('ul', {}, e.partes.map(x => el('li', {}, el('span', { text: x.nome }), el('span', { class: 'radar-detalhe-barra' }, el('span', { style: `width:${x.valor}%` })), el('span', { class: 'dica', text: `${x.valor}%` }))))
+          : el('p', { class: 'dica', text: 'Nada conta nesta área ainda. Em Hábitos, escolha a área dos seus hábitos.' }));
+    };
     r.eixos.forEach((e, i) => {
       const [x, y] = ponto(i, Math.max(0.03, e.valor / 100));
-      svg.append(no('circle', { cx: x, cy: y, r: 5, class: 'radar-ponto' }, no('title', {}, `${e.nome}: ${e.valor}% — ${e.como}`)));
       const [lx, ly] = ponto(i, 1.2);
       const ancora = Math.abs(lx - C) < 4 ? 'middle' : lx > C ? 'start' : 'end';
       const lado = ancora !== 'middle';
-      svg.append(no('text', { x: lx, y: ly + (ly < C ? -4 : ly > C + 4 ? 14 : -4), 'text-anchor': ancora, class: 'radar-rotulo' },
-        no('tspan', { class: 'radar-nome' }, e.nome),
-        no('tspan', lado ? { x: lx, dy: 16, class: 'radar-valor' } : { dx: 6, class: 'radar-valor' }, `${e.valor}%`)));
+      const g = no('g', { class: 'radar-item', tabindex: 0, role: 'button', 'aria-label': `${e.nome}: ${e.valor}%. Ver detalhes` },
+        no('circle', { cx: x, cy: y, r: 14, class: 'radar-alvo' }),
+        no('circle', { cx: x, cy: y, r: 5, class: 'radar-ponto' }),
+        no('text', { x: lx, y: ly + (ly < C ? -4 : ly > C + 4 ? 14 : -4), 'text-anchor': ancora, class: 'radar-rotulo' },
+          no('tspan', { class: 'radar-nome' }, e.nome),
+          no('tspan', lado ? { x: lx, dy: 16, class: 'radar-valor' } : { dx: 6, class: 'radar-valor' }, `${e.valor}%`)));
+      g.addEventListener('mouseenter', () => mostrar(i));
+      g.addEventListener('mouseleave', () => mostrar(fixo));
+      g.addEventListener('focus', () => mostrar(i));
+      g.addEventListener('blur', () => mostrar(fixo));
+      const alternar = () => { fixo = fixo === i ? null : i; mostrar(fixo ?? i); };
+      g.addEventListener('click', alternar);
+      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternar(); } });
+      grupos.push(g); svg.append(g);
     });
     // Animação: a área cresce do centro (só na primeira vez que aparece).
     if (!App.animacao.reduzido()) area.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
       { duration: 600, delay: 150, easing: 'cubic-bezier(.05, .7, .1, 1)', fill: 'backwards' });
-    return el('figure', { class: 'radar-figura' }, svg,
-      el('figcaption', {},
-        el('ul', { class: 'radar-legenda' }, r.eixos.map(e => el('li', {}, el('strong', { text: `${e.nome} ${e.valor}%` }), ' · ', e.como))),
-        el('p', { class: 'dica', text: `Últimos ${r.dias} dia(s). Não muda o XP: é só um retrato do seu equilíbrio.` })));
+    return el('figure', { class: 'radar-figura' }, svg, detalhe);
   }
 
   // ---------------- vitrine ----------------

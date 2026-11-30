@@ -135,15 +135,11 @@ window.App = (() => {
       return no;
     },
 
-    // Campo com rótulo e, se houver suporte, botão de ditado.
+    // Campo com rótulo.
     campo(rotulo, entrada, opcoes = {}) {
       const id = entrada.id || ('c-' + Math.random().toString(36).slice(2, 9));
       entrada.id = id;
       const linha = App.el('div', { class: 'campo-linha' }, entrada);
-      if (opcoes.voz !== false && App.voz) {
-        const mic = App.voz.botaoDitado(entrada);
-        if (mic) linha.append(mic);
-      }
       return App.el('div', { class: 'campo' + (opcoes.largo ? ' largo' : '') },
         App.el('label', { for: id, text: rotulo }), linha);
     },
@@ -168,7 +164,7 @@ window.App = (() => {
             App.el('button', { type: 'button', class: 'icone', 'aria-label': 'Fechar', onclick: () => dlg.close() }, App.icone('fechar'))),
           App.el('div', { class: 'dialogo-corpo' }, corpo),
           App.el('footer', {}, acoes)));
-      dlg.addEventListener('close', () => { App.voz?.pararTudo(); dlg.remove(); });
+      dlg.addEventListener('close', () => { dlg.remove(); });
       document.body.append(dlg);
       dlg.showModal();
       App.animacao?.dialogo(dlg);

@@ -96,18 +96,28 @@ App.habitos = (() => {
     const bloco = (titulo, itens, ehHabito) => {
       const novo = el('input', { type: 'text', placeholder: ehHabito ? 'ex.: Meditação, Beber 2L de água' : 'ex.: Oração, Sem açúcar, Videogame' });
       const salvar = lista => salvarErro(ehHabito ? App.diario.salvarHabitos(lista) : App.diario.salvarMetricas(lista));
-      const adicionar = () => {
+      // Antes de adicionar, pergunta em qual área do equilíbrio o item conta.
+      const area = el('select', { required: true },
+        el('option', { value: '', text: 'Escolha…', selected: true }),
+        App.diario.AREAS.map(([v, r]) => el('option', { value: v, text: r })));
+      const adicionar = async () => {
         const n = novo.value.trim();
         if (!n) { novo.focus(); return; }
         if (existe(n)) { App.toast('Já existe um hábito ou métrica com esse nome.', 'erro'); return; }
+        if (!area.value) { area.focus(); App.toast('Escolha em qual área do equilíbrio isso conta.', 'erro'); return; }
+        await salvarErro(App.diario.salvarArea(n, area.value));
         salvar([...itens, n]);
       };
+      const seletorArea = h => el('select', { class: 'pequeno', 'aria-label': `Área de ${h} no equilíbrio`, title: 'Área no gráfico de equilíbrio',
+        onchange: e => salvarErro(App.diario.salvarArea(h, e.target.value)) },
+        App.diario.AREAS.map(([v, r]) => el('option', { value: v, text: r, selected: App.diario.area(h) === v })));
       novo.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); adicionar(); } });
       return el('div', { class: 'lista-editavel' },
         el('h3', { text: titulo }),
         itens.length ? el('ul', { class: 'lista-simples' }, itens.map((h, i) => el('li', {},
           el('span', { text: h }),
           el('span', { class: 'acoes' },
+            seletorArea(h),
             i > 0 ? el('button', { type: 'button', class: 'icone', 'aria-label': `Subir ${h}`, onclick: () => { const l = itens.slice(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; salvar(l); } }, App.icone('cima')) : null,
             el('button', { type: 'button', class: 'secundario pequeno', text: ehHabito ? 'Virar métrica' : 'Dar XP',
               onclick: () => (ehHabito ? salvarAmbas(habitos.filter(x => x !== h), [...metricas, h]) : salvarAmbas([...habitos, h], metricas.filter(x => x !== h))) }),
@@ -115,11 +125,12 @@ App.habitos = (() => {
               if (App.confirmar(`Tirar "${h}" da lista? O histórico dos dias passados continua salvo.`)) salvar(itens.filter(x => x !== h));
             } }, App.icone('lixeira')))))) : el('p', { class: 'vazio', text: 'Nenhuma.' }),
         el('div', { class: 'campo-linha' }, el('div', { class: 'espaco' }, App.campo(ehHabito ? 'Novo hábito' : 'Nova métrica', novo, { voz: false })),
+          App.campo('Conta no equilíbrio como', area, { voz: false }),
           el('button', { type: 'button', class: 'alinhar-base', text: 'Adicionar', onclick: adicionar })));
     };
     return el('details', { class: 'caixa' },
       el('summary', { text: 'Editar hábitos e métricas' }),
-      el('p', { class: 'dica', text: 'Hábitos dão XP (um dia com todos feitos = 100 XP). Métricas aparecem no check-in e nos quadradinhos, mas não mexem no nível.' }),
+      el('p', { class: 'dica', text: 'Hábitos dão XP (um dia com todos feitos = 100 XP). Métricas aparecem no check-in e nos quadradinhos, mas não mexem no nível. Todos contam no gráfico de equilíbrio, na área que você escolher.' }),
       el('div', { class: 'duas-colunas-largas' },
         bloco('Hábitos (dão XP)', habitos, true),
         bloco('Métricas (sem XP)', metricas, false)));

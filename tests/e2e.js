@@ -268,7 +268,7 @@ const hojeAs = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return 
   await page.getByLabel('Valor (R$)').fill('1200');
   await page.getByLabel('Categoria').fill('Moradia');
   await page.getByLabel('Ainda vai acontecer (planejado para essa data)').check();
-  await page.getByLabel('Repetir').selectOption('3');
+  await page.getByLabel('Repetir (quantas vezes, 1 por mês)').fill('3');
   await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
   await page.getByText(/planejado para os próximos 2 mês/).waitFor();
   await page.locator('.kpi', { hasText: 'Saldo previsto no fim do mês' }).getByText('R$ 1.800,00').waitFor();

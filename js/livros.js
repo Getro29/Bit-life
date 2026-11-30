@@ -124,7 +124,6 @@ App.livros = (() => {
         m.sinopse ? el('p', { class: 'sinopse', text: m.sinopse }) : null,
         el('p', {}, el('a', { href: linkGoodreads(m), target: '_blank', rel: 'noopener noreferrer', text: 'Ver no Goodreads' })),
         el('h3', { text: 'Resenha' }), resenha)), [
-      App.voz.botaoLeitura(() => `${titulo(doc)}${m.autor ? ', de ' + m.autor : ''}. ${App.markdown.textoPuro(doc.corpo)}`),
       App.compartilhar.botao('livro', doc),
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', text: 'Editar', onclick: () => { dlg.close(); editar(doc); } }),
@@ -173,7 +172,7 @@ App.livros = (() => {
     const desenhar = () => {
       const q = estado.busca.trim().toLowerCase();
       const docs = todosDocs.filter(d => (d.meta.status || 'quero-ler') === estado.aba)
-        .filter(d => !q || [titulo(d), d.meta.autor, d.corpo, ...App.lista(d.meta.tags)].join(' ').toLowerCase().includes(q))
+        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.autor], [titulo(d), d.meta.autor, d.corpo, ...App.lista(d.meta.tags)].join(' ')))
         .sort((a, b) => String(b.meta.fim || b.meta.inicio || '').localeCompare(String(a.meta.fim || a.meta.inicio || '')) || titulo(a).localeCompare(titulo(b), 'pt-BR'));
       grade.replaceChildren(...(docs.length ? docs.map(cartao) : [el('li', { class: 'vazio', text: 'Nenhum livro nesta estante.' })]));
     };

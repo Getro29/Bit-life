@@ -144,20 +144,78 @@ App.catalogo = (() => {
   };
 
   const normal = t => App.slug(t).replace(/-/g, ' ');
-  // Junta as fontes, tira repetidos e ordena: título mais parecido primeiro, depois a categoria
-  // preferida, depois quem tem capa. Devolve também quais fontes falharam.
+  // ---- semelhança entre textos (aceita nome escrito errado) ----
+  // Mistura pares de letras em comum (Dice) com a distância de edição, por palavra e no título todo.
+  const pares = t => { const r = []; const x = ' ' + t + ' '; for (let i = 0; i < x.length - 1; i++) r.push(x.slice(i, i + 2)); return r; };
+  function dice(a, b) {
+    if (!a || !b) return 0;
+    const pa = pares(a); const pb = pares(b); const mapa = new Map();
+    for (const p of pb) mapa.set(p, (mapa.get(p) || 0) + 1);
+    let comum = 0;
+    for (const p of pa) { const n = mapa.get(p); if (n) { comum++; mapa.set(p, n - 1); } }
+    return (2 * comum) / (pa.length + pb.length);
+  }
+  function edicao(a, b) {
+    const m = a.length; const n = b.length; if (!m || !n) return Math.max(m, n);
+    let ant = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      ant = cur;
+    }
+    return ant[n];
+  }
+  const simPalavra = (a, b) => 1 - edicao(a, b) / Math.max(a.length, b.length);
+  // 0 a 1: quanto o título se parece com o que foi digitado.
+  function semelhanca(digitado, titulo) {
+    const q = normal(digitado); const t = normal(titulo);
+    if (!q || !t) return 0;
+    if (t === q) return 1;
+    if (t.startsWith(q)) return 0.97;
+    if (t.includes(q)) return 0.93;
+    const pq = q.split(' ').filter(Boolean); const pt = t.split(' ').filter(Boolean);
+    // cada palavra digitada procura a palavra mais parecida do título
+    const porPalavra = pq.reduce((s, w) => s + Math.max(0, ...pt.map(x => simPalavra(w, x.slice(0, Math.max(w.length, x.length))))), 0) / pq.length;
+    return Math.max(dice(q, t), dice(q, t.slice(0, q.length + 3)), porPalavra * 0.9);
+  }
+  // Outras formas de pedir ao catálogo quando o nome parece estar errado: palavras soltas e começos de palavra.
+  function variacoes(q) {
+    const pal = normal(q).split(' ').filter(w => w.length >= 3);
+    const v = new Set();
+    if (pal.length > 1) pal.slice().sort((a, b) => b.length - a.length).slice(0, 2).forEach(w => v.add(w));
+    v.add(pal.map(w => (w.length > 4 ? w.slice(0, Math.ceil(w.length * 0.6)) : w)).join(' '));
+    v.delete(normal(q));
+    return [...v].filter(Boolean).slice(0, 3);
+  }
+
+  // Filtro das estantes: contém o texto ou tem um campo bem parecido (erro de digitação).
+  const parecido = (q, campos, texto) => !q || texto.toLowerCase().includes(q.toLowerCase()) || campos.some(c => c && semelhanca(q, c) >= 0.6);
+
+  // Junta as fontes, tira repetidos e ordena: título mais parecido primeiro (mesmo com erro de
+  // digitação), depois a categoria preferida, depois quem tem capa. Devolve também quais fontes falharam.
+  async function consultar(fontes, q) {
+    const res = await Promise.allSettled(fontes.map(([, f]) => f(q)));
+    res.forEach((r, i) => { if (r.status === 'rejected') console.warn('catálogo falhou:', fontes[i][0], r.reason); });
+    return res;
+  }
   async function buscarDetalhado(tipo, q, preferida) {
     const fontes = FONTES[tipo] || [];
-    const res = await Promise.allSettled(fontes.map(([, f]) => f(q)));
-    const falhas = fontes.filter((_, i) => res[i].status === 'rejected').map(([n], i) => n);
-    res.forEach((r, i) => { if (r.status === 'rejected') console.warn('catálogo falhou:', fontes[i][0], r.reason); });
-    const todos = res.flatMap((r, i) => (r.value || []).map((x, pos) => ({ ...x, ordem: pos * fontes.length + i })));
+    const res = await consultar(fontes, q);
+    const falhas = fontes.filter((_, i) => res[i].status === 'rejected').map(([n]) => n);
+    let todos = res.flatMap((r, i) => (r.value || []).map((x, pos) => ({ ...x, ordem: pos * fontes.length + i })));
     if (!todos.length && falhas.length === fontes.length) throw res[0].reason;
-    const alvo = normal(q);
+    // Nada bem parecido? Provavelmente o nome está escrito errado: tenta variações e fica com o mais próximo.
+    const melhor = () => Math.max(0, ...todos.map(x => semelhanca(q, x.titulo)));
+    if (melhor() < 0.75) {
+      for (const v of variacoes(q)) {
+        const extra = await consultar(fontes, v);
+        todos = todos.concat(extra.flatMap((r, i) => (r.value || []).map((x, pos) => ({ ...x, ordem: 500 + pos * fontes.length + i }))));
+        if (melhor() >= 0.85) break;
+      }
+    }
     const nota = x => {
-      const n = normal(x.titulo);
-      const parecido = n === alvo ? 0 : n.startsWith(alvo) ? 1 : n.includes(alvo) ? 2 : 3;
-      return parecido * 1000 + (preferida && x.categoria !== preferida ? 300 : 0) + (x.capa ? 0 : 100) + x.ordem;
+      const sim = semelhanca(q, x.titulo);
+      return (1 - sim) * 3000 + (preferida && x.categoria !== preferida ? 300 : 0) + (x.capa ? 0 : 100) + x.ordem;
     };
     const vistos = new Set();
     const resultados = todos.sort((a, b) => nota(a) - nota(b)).filter(x => {
@@ -413,7 +471,7 @@ App.catalogo = (() => {
   }
 
   return {
-    buscar, capa, dialogoBusca, blocoCapa, completarCapas, mesclar, lerCSV, deGoodreads, deLetterboxd,
+    buscar, parecido, semelhanca, capa, dialogoBusca, blocoCapa, completarCapas, mesclar, lerCSV, deGoodreads, deLetterboxd,
     importarGoodreads, importarLetterboxd, fontes: FONTES,
   };
 })();

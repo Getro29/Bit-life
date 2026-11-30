@@ -136,7 +136,6 @@ App.entretenimento = (() => {
         m.sinopse ? el('p', { class: 'sinopse', text: m.sinopse }) : null,
         link ? el('p', {}, el('a', { href: link.href, target: '_blank', rel: 'noopener noreferrer', text: link.texto })) : null,
         el('h3', { text: 'Resenha' }), resenha)), [
-      App.voz.botaoLeitura(() => `${titulo(doc)}. ${App.markdown.textoPuro(doc.corpo)}`),
       App.compartilhar.botao('tela', doc),
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', text: 'Editar', onclick: () => { dlg.close(); editar(doc); } }),
@@ -186,7 +185,7 @@ App.entretenimento = (() => {
     const desenhar = () => {
       const q = estado.busca.trim().toLowerCase();
       const docs = daCategoria.filter(d => (d.meta.status || 'quero-ver') === estado.aba)
-        .filter(d => !q || [titulo(d), d.meta.criador, d.meta.titulo_original, d.corpo, ...App.lista(d.meta.tags)].join(' ').toLowerCase().includes(q))
+        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.titulo_original, d.meta.criador], [titulo(d), d.meta.criador, d.meta.titulo_original, d.corpo, ...App.lista(d.meta.tags)].join(' ')))
         .sort((a, b) => String(b.meta.fim || b.meta.inicio || '').localeCompare(String(a.meta.fim || a.meta.inicio || '')) || titulo(a).localeCompare(titulo(b), 'pt-BR'));
       grade.replaceChildren(...(docs.length ? docs.map(cartao) : [el('li', { class: 'vazio', text: 'Nada nesta lista.' })]));
     };

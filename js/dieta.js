@@ -284,7 +284,6 @@ App.dieta = (() => {
       el('div', { class: 'grade-form caixa-suave' },
         App.campo('Porções comidas', porcoes, { voz: false }), App.campo('Refeição', refeicao, { voz: false }),
         el('div', { class: 'acoes alinhar-base' }, el('button', { type: 'button', text: 'Adicionar ao dia de hoje', onclick: adicionar })))), [
-      App.voz.botaoLeitura(() => `${titulo(doc)}. ${App.markdown.textoPuro(doc.corpo)}`),
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', class: 'secundario', text: 'Editar', onclick: () => { dlg.close(); editarReceita(doc); } }),
     ]);

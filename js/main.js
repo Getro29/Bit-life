@@ -7,7 +7,6 @@
     inicio: { titulo: 'Início', curto: 'Início', icone: 'casa', modulo: () => App.painel },
     tarefas: { titulo: 'Tarefas', curto: 'Tarefas', icone: 'tarefas', modulo: () => App.tarefas },
     calendario: { titulo: 'Calendário', curto: 'Agenda', icone: 'agenda', modulo: () => App.calendario },
-    estudo: { titulo: 'Estudo', curto: 'Estudo', icone: 'estudo', modulo: () => App.estudo },
     habitos: { titulo: 'Hábitos', curto: 'Hábitos', icone: 'alvo', modulo: () => App.habitos },
     dieta: { titulo: 'Dieta', curto: 'Dieta', icone: 'folha', modulo: () => App.dieta },
     financas: { titulo: 'Finanças', curto: 'Finanças', icone: 'carteira', modulo: () => App.financeiro },
@@ -15,6 +14,7 @@
     entretenimento: { titulo: 'Entretenimento', curto: 'Filmes', icone: 'tela', modulo: () => App.entretenimento },
     arte: { titulo: 'Arte', curto: 'Arte', icone: 'paleta', modulo: () => App.arte },
     desafios: { titulo: 'Desafios', curto: 'Desafios', icone: 'trofeu', modulo: () => App.desafios },
+    estudo: { titulo: 'Estudo', curto: 'Estudo', icone: 'estudo', modulo: () => App.estudo },
     ver: { titulo: 'Compartilhado', curto: 'Compartilhado', icone: 'compartilhar', modulo: () => App.compartilhar, oculta: true, publica: true },
     desafio: { titulo: 'Desafio', curto: 'Desafio', icone: 'trofeu', modulo: () => ({ render: c => App.desafios.renderConvite(c) }), oculta: true, publica: true }, // link de desafio recebido
     perfil: { titulo: 'Perfil', curto: 'Perfil', icone: 'pessoa', modulo: () => App.perfil, oculta: true }, // botão com a foto, no canto
@@ -93,7 +93,7 @@
   }, true);
   window.addEventListener('hashchange', () => { renderizar(); principal.focus(); });
 
-  infoPasta.replaceChildren(el('button', { type: 'button', class: 'icone', title: 'Preferências', 'aria-label': 'Preferências (tema, voz e pasta)',
+  infoPasta.replaceChildren(el('button', { type: 'button', class: 'icone', title: 'Preferências', 'aria-label': 'Preferências (tema, cor e pasta)',
     onclick: () => App.preferencias.abrir() }, App.icone('ajustes')));
 
   (async () => {

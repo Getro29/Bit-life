@@ -24,13 +24,10 @@ pelo usuário, compatível com um vault do Obsidian.
 5. **Compatibilidade com Obsidian.** Frontmatter delimitado por `---`, chaves em
    `snake_case` sem acento, datas `AAAA-MM-DD`, `tags` como lista YAML, sem HTML no corpo.
    Links entre notas como `[[Nome do arquivo]]`.
-6. **Interface e textos em português do Brasil.** Fala e reconhecimento de voz em `pt-BR`.
+6. **Interface e textos em português do Brasil.** O site não tem recursos de voz (ditado e leitura foram removidos).
 7. **Degradação elegante.** Detectar suporte antes de usar APIs:
    - File System Access API (`showDirectoryPicker`) → só Chrome/Edge. Em outro navegador,
      mostrar aviso claro em vez de quebrar.
-   - `SpeechRecognition`/`webkitSpeechRecognition` → esconder o botão de ditado se ausente.
-     Avisar que o ditado do Chrome envia áudio aos servidores do Google (precisa de internet).
-   - `speechSynthesis` → esconder "ler em voz alta" se ausente.
 8. **Sem emojis na interface.** Ícones são SVG de traço via `App.icone(nome)` (decorativos,
    com `aria-label` no botão). Símbolos tipográficos (★ ½ ☆ …) podem.
 9. **Acessibilidade.** HTML semântico, `<button>` para ações, `label` em todo campo,
@@ -82,7 +79,6 @@ js/
   yaml.js             # parse/serialize de frontmatter (subconjunto de YAML)
   markdown.js         # conversor Markdown mínimo e seguro + texto puro para leitura em voz
   store.js            # File System Access: pasta, ler/listar/gravar/alterar/mover .md, cache em memória
-  voz.js              # ditado (SpeechRecognition) e leitura (speechSynthesis)
   preferencias.js     # diálogo de Preferências: tema, voz de leitura, pasta (IndexedDB)
   gamificacao.js      # XP e nível a partir dos hábitos; selo "Nv" no cabeçalho; Caderno/progresso.md
   diario.js           # check-in diário (Diario/) e lista de hábitos; estatísticas do mês
