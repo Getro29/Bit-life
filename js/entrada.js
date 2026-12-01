@@ -46,14 +46,34 @@ App.entrada = (() => {
           onclick: () => { if (App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
   }
 
+  // Versão compacta (página de Tarefas): campo de uma linha + botão, capturas em cartões pequenos.
+  function formularioCompacto() {
+    const texto = el('input', { type: 'text', id: 'captura-rapida', placeholder: 'Jogue aqui o que vier à cabeça e aperte Enter', autocomplete: 'off' });
+    const enviar = async () => { if (await capturar(texto.value)) { texto.value = ''; texto.focus(); } };
+    texto.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } });
+    return el('div', { class: 'captura compacta' },
+      el('label', { for: 'captura-rapida', class: 'sr', text: 'Captura rápida' }), texto,
+      el('button', { type: 'button', text: 'Guardar', onclick: enviar }));
+  }
+  function itemCompacto(d) {
+    return el('li', { class: 'captura-item compacto' },
+      el('p', { class: 'captura-texto', text: d.corpo.trim(), title: App.fmtData(d.meta.criado) }),
+      el('div', { class: 'acoes' },
+        el('button', { type: 'button', class: 'secundario pequeno', text: 'Tarefa', title: 'Virar tarefa',
+          onclick: () => App.tarefas.editar(null, { titulo: primeiraLinha(d), corpo: d.corpo.trim() }, () => descartar(d)) }),
+        el('button', { type: 'button', class: 'secundario pequeno', text: 'Nota', title: 'Virar nota',
+          onclick: () => App.notas.editar(null, { titulo: primeiraLinha(d), corpo: d.corpo.trim() }, () => descartar(d)) }),
+        el('button', { type: 'button', class: 'icone pequeno', 'aria-label': 'Descartar', title: 'Descartar (vai para .lixeira/)',
+          onclick: () => { if (App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
+  }
+
   // Seção usada na página de Tarefas: captura rápida + o que está esperando para ser organizado.
   function secao() {
     const docs = todas();
     return el('section', { class: 'secao-entrada', 'aria-labelledby': 'titulo-entrada' },
       el('h2', { id: 'titulo-entrada', text: docs.length ? `Entrada (${docs.length})` : 'Entrada' }),
-      el('p', { class: 'dica', text: 'Jogue aqui o que vier à cabeça. Depois transforme em tarefa ou nota.' }),
-      formulario(),
-      docs.length ? el('ul', { class: 'lista-capturas' }, docs.map(item)) : el('p', { class: 'vazio', text: 'Entrada vazia.' }));
+      formularioCompacto(),
+      docs.length ? el('ul', { class: 'lista-capturas compacta' }, docs.map(itemCompacto)) : null);
   }
 
   return { secao, formulario, todas };

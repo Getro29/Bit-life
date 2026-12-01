@@ -934,3 +934,47 @@ main:focus, main:focus-visible { outline: none; }
 .radar-detalhe li { grid-template-columns: minmax(0, 1fr) 56px 36px; }
 .lista-editavel select.pequeno { width: 128px; }
 .espaco-icone { display: inline-block; width: 26px; }
+
+/* Entrada compacta (Tarefas): campo de uma linha e capturas em cartões pequenos lado a lado */
+.secao-entrada { gap: 6px; }
+.secao-entrada h2 { font-size: 1rem; }
+.captura.compacta { flex-direction: row; align-items: center; padding: 8px; gap: 8px; }
+.captura.compacta input { flex: 1; min-width: 0; padding: 6px 10px; }
+.captura.compacta button { padding: 6px 14px; }
+.lista-capturas.compacta { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.captura-item.compacto { margin: 0; padding: 8px 10px; flex-direction: column; gap: 6px; flex-wrap: nowrap; }
+.captura-item.compacto .captura-texto { margin: 0; font-size: .9rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.captura-item.compacto .acoes { gap: 4px; justify-content: flex-end; }
+
+/* Timeboxing semanal: grade hora × dia, igual a uma planilha */
+.timebox-rolagem { overflow-x: auto; }
+.timebox-grade { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 640px; font-size: .85rem; }
+.timebox-grade th, .timebox-grade td { border: 1px solid var(--borda); padding: 0; }
+.timebox-grade thead th { padding: 6px 8px; text-align: left; font-weight: 700; letter-spacing: .04em; }
+.timebox-grade thead th:first-child { width: 52px; }
+.timebox-grade tbody th { padding: 0 8px; font-family: var(--mono); font-weight: 600; color: var(--texto-suave); text-align: left; }
+.timebox-grade td input { width: 100%; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 7px 8px; font-size: .85rem; text-transform: uppercase; color: var(--texto); }
+.timebox-grade td input:focus { outline: 2px solid var(--primaria); outline-offset: -2px; background: var(--superficie); }
+.timebox-grade td.cheio { background: var(--primaria-suave); }
+.timebox-grade th.hoje { color: var(--primaria); box-shadow: inset 0 -3px 0 var(--primaria); }
+.timebox-grade td.hoje:not(.cheio) { background: var(--superficie-2); }
+.timebox-grade tr.agora th { color: var(--primaria); }
+
+/* Lista de desejos (Finanças) */
+.lista-desejos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.desejo { display: flex; flex-direction: column; border: 2px solid var(--contorno); border-radius: var(--raio-p); box-shadow: 3px 3px 0 var(--contorno); background: var(--superficie); overflow: hidden; }
+.desejo.comprado { opacity: .6; }
+.desejo.comprado .desejo-nome { text-decoration: line-through; }
+.desejo-capa { padding: 0; border: 0; border-radius: 0; box-shadow: none !important; background: var(--superficie-2); aspect-ratio: 1; display: block; width: 100%; cursor: pointer; }
+.desejo-capa img, .desejo-previa img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.desejo-sem-foto { width: 100%; height: 100%; display: grid; place-items: center; color: var(--texto-suave); min-height: 120px; }
+.desejo-info { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.desejo-nome { overflow-wrap: anywhere; }
+.desejo-preco { font-weight: 800; color: var(--primaria); font-variant-numeric: tabular-nums; }
+.desejo-info .acoes { justify-content: space-between; align-items: center; font-size: .85rem; }
+.desejo-previa { width: 160px; aspect-ratio: 1; background: var(--superficie-2); border: 2px solid var(--contorno); overflow: hidden; }
+.desejo-foto-campo { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+
+/* Radar plano (sem giro 3D): ocupa a largura do cartão */
+.radar-figura { width: 100%; margin: 0; }
+.radar-plano .radar-item { cursor: pointer; }

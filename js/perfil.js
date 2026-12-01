@@ -95,30 +95,30 @@ App.perfil = (() => {
     return { dias: dias.length, eixos: [eixo('saude', 'Saúde'), eixo('estudo', 'Estudo'), eixo('diversao', 'Diversão'), eixo('social', 'Socialização')] };
   }
 
-  // Radar em 3D (SVG com projeção feita à mão): o losango externo é 100%, anéis a cada 25%,
-  // a área sai do chão como um bloco e tudo gira devagar. Passar o mouse, focar (Tab) ou clicar numa
-  // área pausa o giro e mostra, por cima do gráfico, o que entrou na conta.
+  // Radar plano e estático (SVG): o losango externo é 100%, anéis a cada 25%.
+  // Passar o mouse, focar (Tab) ou clicar numa
+  // área mostra, por cima do gráfico, o que entrou na conta.
   function radar() {
     const r = equilibrio();
     if (!r) return el('p', { class: 'vazio', text: 'Faça o primeiro check-in em Hábitos para o gráfico aparecer.' });
     const NS = 'http://www.w3.org/2000/svg';
     const no = (tag, at = {}, ...filhos) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) n.setAttribute(k, v); n.append(...filhos); return n; };
     const C = 150; const CY = 140; const R = 100; const n = r.eixos.length;
-    const INCL = Math.cos(1.0); const ALT = 26; // inclinação da vista e altura do bloco
+    const INCL = 1; const ALT = 0; // vista de cima, plana (o giro 3D saiu a pedido do usuário)
     const frac = i => Math.max(0.04, r.eixos[i].valor / 100);
     let giro = 0;
     // (i, f, z) → ponto na tela. z = altura (0 no chão).
     const proj = (i, f, z = 0) => { const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n + giro; return [C + Math.cos(ang) * R * f, CY + Math.sin(ang) * R * f * INCL - z, Math.sin(ang)]; };
     const pts = l => l.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
     const descricao = `Equilíbrio dos últimos ${r.dias} dias: ` + r.eixos.map(e => `${e.nome} ${e.valor}%`).join(', ') + '.';
-    const svg = no('svg', { viewBox: '-70 10 440 250', class: 'radar radar-3d', role: 'group', 'aria-label': descricao });
+    const svg = no('svg', { viewBox: '-70 0 440 290', class: 'radar radar-3d radar-plano', role: 'group', 'aria-label': descricao });
     const aneis = [0.25, 0.5, 0.75, 1].map(f => no('polygon', { class: 'radar-anel' + (f === 1 ? ' externo' : '') }));
     const eixos = r.eixos.map(() => no('line', { class: 'radar-eixo' }));
     const base = no('polygon', { class: 'radar-base' });
     const lados = r.eixos.map(() => no('polygon', { class: 'radar-lado' }));
     const grupoLados = no('g');
     const topo = no('polygon', { class: 'radar-area' });
-    svg.append(...aneis, ...eixos, base, grupoLados, topo);
+    svg.append(...aneis, ...eixos, topo);
 
     const detalhe = el('div', { class: 'radar-detalhe', role: 'status', 'aria-live': 'polite', hidden: true });
     let fixo = null; let sobre = null;
@@ -175,17 +175,6 @@ App.perfil = (() => {
     });
 
     desenhar();
-    // Giro contínuo (uma volta a cada 40 s); para quando o gráfico sai da tela ou com movimento reduzido.
-    if (!App.animacao.reduzido()) {
-      let antes = null;
-      const passo = t => {
-        if (!svg.isConnected && antes !== null) return;
-        if (antes !== null && sobre == null && fixo == null) { giro += ((t - antes) / 40000) * 2 * Math.PI; desenhar(); }
-        antes = t;
-        requestAnimationFrame(passo);
-      };
-      requestAnimationFrame(passo);
-    }
     return el('figure', { class: 'radar-figura' }, svg, detalhe);
   }
 

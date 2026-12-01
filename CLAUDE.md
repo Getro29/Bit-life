@@ -57,9 +57,7 @@ pelo usuário, compatível com um vault do Obsidian.
 - **Únicas exceções de rede**, sempre **só quando o usuário clica**:
   - `js/catalogo.js` consulta catálogos públicos (Google Books, Open Library, IMDb, iTunes,
     TVmaze, AniList, Jikan) em "Buscar capa" / "Completar capas", enviando apenas o título.
-  - `js/agenda.js` baixa calendários esportivos em "Buscar/Atualizar" (Jolpica F1 em
-    api.jolpi.ca; ESPN em site.api.espn.com para NFL e futebol; TheSportsDB em www.thesportsdb.com, chave pública
-    de teste `123`, como reserva do futebol). Nada do usuário é enviado. Capas são guardadas como URL no campo `capa`.
+  - `js/catalogo.js` também consulta a Wikipédia (pt/en, só o título). Capas são guardadas como URL no campo `capa`.
   - `js/cadernos.js`: vídeo do YouTube (youtube-nocookie.com) ou Vimeo só é embutido quando a
     pessoa clica em "Carregar vídeo aqui"; antes disso é só um cartão com link.
   - Link compartilhado (`#/ver?d=...`) ou de desafio (`#/desafio?d=...`): quem o abre carrega a capa (URL pública) que veio no link.
@@ -181,7 +179,11 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
 - **caderno** (`Estudo/Cadernos/<slug>.md`): `tipo, titulo, tema, criado, atualizado, tags` — corpo em
   Markdown; imagem = linha `![[arquivo]]` (arquivo em `Estudo/Cadernos/imagens/`); vídeo = linha
   `- [Título](https://youtube…|vimeo…)`. Excluir move o `.md` e as imagens para `.lixeira/`.
-- **timebox:** `tipo, data, contexto (dia|estudo)` — corpo `- [ ] HH:MM o que fazer` ([x] = feito).
+- **timebox_semana** (`Timebox/semana-dia.md` e `semana-estudo.md`): `tipo, contexto (dia|estudo)` — corpo = tabela
+  `| Hora | SEG | … | DOM |` com uma linha por hora (`| 05:00 | CORRER | | … |`). Semana fixa que vale para toda semana
+  (decisão do usuário); os antigos `Timebox/AAAA-MM-DD-*.md` ficam na pasta, sem uso.
+- **desejo** (`Financeiro/Desejos/<slug>.md`, fotos em `Financeiro/Desejos/imagens/`): `tipo, titulo, preco, imagem
+  ou imagem_url, link, comprado, criado` — aba "Lista de desejos" em Finanças (`js/desejos.js`).
 - **metas_dieta:** `tipo, calorias, proteina_g, carboidrato_g, gordura_g, agua_ml, peso_meta_kg`.
 - **dieta_dia:** `tipo, data, peso_kg, agua_ml, calorias, proteina_g, carboidrato_g, gordura_g`
   (totais recalculados) — corpo: tabela `| Refeição | Alimento | kcal | Proteína (g) | Carboidrato (g) | Gordura (g) |`.
@@ -400,6 +402,11 @@ filmes entram como **"quem vê mais da lista"** até o prazo (empate: quem chego
   ícone de troféu padrão**. Tudo calculado na hora; selos não dão XP.
 - Perfil: "Sobre mim" virou **Selos em destaque** (o usuário escolhe até 6; sem escolha, mostra os mais recentes).
 - Visual retrô anos 80 em todo o site (ver Identidade visual).
+
+**Já feito (v7):** timeboxing virou **semana fixa** (grade hora × dia, como planilha) em Tarefas e Estudo; F1, NFL e
+futebol saíram do calendário (arquivos antigos dessas agendas são ignorados); radar de equilíbrio **plano e parado**
+(sem giro 3D), ainda clicável; Lista de desejos em Finanças; busca de filmes também na Wikipédia (pt/en) e no iTunes
+dos EUA, com link "Pesquisar no Letterboxd" (só abre o site); Entrada compacta em Tarefas.
 
 **Pendente / próximos passos:**
 0. Confirmar no navegador do usuário que as buscas de jogos (ESPN/Jolpica) e de capas

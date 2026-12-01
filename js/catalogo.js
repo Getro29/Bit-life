@@ -81,6 +81,40 @@ App.catalogo = (() => {
     }));
   }
 
+  // Wikipédia (português e inglês): acha filmes menos conhecidos, nacionais e antigos que o IMDb
+  // às vezes não sugere. O pôster vem da imagem principal do artigo.
+  function wikipedia(lingua) {
+    const palavra = lingua === 'pt' ? 'filme' : 'film';
+    const ehFilme = /\b(filme|film|longa-metragem|documentário|documentary|animação|animated)\b/i;
+    const ehSerie = /\b(série|series|minissérie|miniseries|telenovela|sitcom)\b/i;
+    const anoDe = t => (String(t).match(/\b(18|19|20)\d{2}\b/) || [])[0] || null;
+    return async function (q) {
+      const url = `https://${lingua}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=10&gsrsearch=${encodeURIComponent(q + ' ' + palavra)}&prop=pageimages|description|extracts&exintro=1&explaintext=1&exsentences=2&exlimit=10&piprop=thumbnail&pithumbsize=600`;
+      const j = await pegarJSON(url);
+      return Object.values(j.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(pg => {
+        const desc = String(pg.description || ''); const texto = desc + ' ' + String(pg.extract || '').slice(0, 300);
+        const categoria = ehSerie.test(desc) ? 'serie' : ehFilme.test(texto) ? 'filme' : null;
+        if (!categoria) return null;
+        return {
+          fonte: lingua === 'pt' ? 'Wikipédia' : 'Wikipedia (en)', categoria,
+          titulo: String(pg.title).replace(/\s*\((filme|film|série|series|TV series|minissérie|miniseries)[^)]*\)\s*$/i, ''),
+          autor: null, ano: anoDe(desc) || anoDe(texto),
+          capa: https(pg.thumbnail?.source), sinopse: resumir(pg.extract), generos: [],
+          link: `https://${lingua}.wikipedia.org/wiki/${encodeURIComponent(String(pg.title).replace(/ /g, '_'))}`,
+        };
+      }).filter(Boolean);
+    };
+  }
+  // iTunes dos EUA: catálogo maior que o brasileiro para filmes estrangeiros.
+  async function filmesItunesEUA(q) {
+    const j = await pegarJSON('https://itunes.apple.com/search?media=movie&entity=movie&limit=10&country=us&term=' + encodeURIComponent(q));
+    return (j.results || []).map(r => ({
+      fonte: 'iTunes (EUA)', categoria: 'filme', titulo: r.trackName, autor: r.artistName || null, ano: ano(r.releaseDate),
+      capa: r.artworkUrl100 ? r.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x900bb.') : null,
+      sinopse: resumir(r.longDescription), generos: r.primaryGenreName ? [r.primaryGenreName] : [], link: r.trackViewUrl || null,
+    }));
+  }
+
   async function seriesTvmaze(q) {
     const j = await pegarJSON('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q));
     return (j || []).map(({ show: s }) => ({
@@ -133,14 +167,14 @@ App.catalogo = (() => {
   // Cada tipo consulta várias fontes ao mesmo tempo; se uma falhar, as outras seguram.
   const FONTES = {
     livro: [['Google Books', googleBooks], ['Open Library', openLibrary]],
-    filme: [['IMDb', imdb], ['iTunes', filmesItunes]],
+    filme: [['IMDb', imdb], ['Wikipédia', wikipedia('pt')], ['Wikipedia (en)', wikipedia('en')], ['iTunes', filmesItunes], ['iTunes (EUA)', filmesItunesEUA]],
     serie: [['IMDb', imdb], ['TVmaze', seriesTvmaze]],
     anime: [['AniList', animesAnilist], ['MyAnimeList', animesJikan]],
   };
-  FONTES.entretenimento = [['AniList', animesAnilist], ['IMDb', imdb], ['TVmaze', seriesTvmaze], ['MyAnimeList', animesJikan], ['iTunes', filmesItunes]];
+  FONTES.entretenimento = [['AniList', animesAnilist], ['IMDb', imdb], ['TVmaze', seriesTvmaze], ['MyAnimeList', animesJikan], ['iTunes', filmesItunes], ['Wikipédia', wikipedia('pt')], ['Wikipedia (en)', wikipedia('en')], ['iTunes (EUA)', filmesItunesEUA]];
   const NOMES = {
-    livro: 'Google Books e Open Library', filme: 'IMDb e iTunes', serie: 'IMDb e TVmaze',
-    anime: 'AniList e MyAnimeList', entretenimento: 'AniList, IMDb, TVmaze, MyAnimeList e iTunes',
+    livro: 'Google Books e Open Library', filme: 'IMDb, Wikipédia e iTunes', serie: 'IMDb e TVmaze',
+    anime: 'AniList e MyAnimeList', entretenimento: 'AniList, IMDb, TVmaze, MyAnimeList, Wikipédia e iTunes',
   };
 
   const normal = t => App.slug(t).replace(/-/g, ' ');
@@ -242,9 +276,12 @@ App.catalogo = (() => {
     const q = el('input', { type: 'search', value: termo || '' });
     const lista = el('ul', { class: 'resultados', 'aria-live': 'polite' });
     const aviso = el('p', { class: 'dica', role: 'status' });
+    // Letterboxd não tem API aberta: o link só abre a busca dele numa aba nova.
+    const letterboxd = el('a', { href: 'https://letterboxd.com/search/films/' + encodeURIComponent(termo || '') + '/', target: '_blank', rel: 'noopener noreferrer', text: 'Pesquisar no Letterboxd' });
     const executar = async () => {
       const t = q.value.trim();
       if (!t) { q.focus(); return; }
+      letterboxd.href = 'https://letterboxd.com/search/films/' + encodeURIComponent(t) + '/';
       lista.replaceChildren(el('li', { class: 'vazio', text: 'Buscando…' }));
       try {
         const { resultados: rs, falhas } = await buscarDetalhado(tipo, t, preferida);
@@ -267,7 +304,8 @@ App.catalogo = (() => {
         el('button', { type: 'button', class: 'alinhar-base', text: 'Buscar', onclick: executar })),
       el('p', { class: 'dica', text: `A busca envia apenas o texto digitado para ${NOMES[tipo]}. Escolha um resultado para preencher os campos vazios e a capa.` }),
       aviso,
-      lista), [el('span', { class: 'espaco' }), el('button', { type: 'button', class: 'secundario', text: 'Fechar', onclick: () => dlg.close() })]);
+      lista,
+      tipo !== 'livro' ? el('p', { class: 'dica' }, 'Não achou? ', letterboxd, ' (abre em outra aba; copie o endereço da capa de lá e cole no campo da capa).') : null), [el('span', { class: 'espaco' }), el('button', { type: 'button', class: 'secundario', text: 'Fechar', onclick: () => dlg.close() })]);
     q.focus();
     if (q.value.trim()) executar();
     return dlg;

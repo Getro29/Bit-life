@@ -273,7 +273,7 @@ App.calendario = (() => {
       el('div', { class: 'legenda', 'aria-hidden': 'true' },
         el('span', { class: 'marca-dia feriado', text: 'Feriado' }), el('span', { class: 'marca-dia facultativo', text: 'Ponto facultativo' }),
         el('span', { class: 'marca-dia comemorativa', text: 'Comemorativa' }), el('span', { class: 'marca-dia evento', text: 'Seu evento' }),
-        el('span', { class: 'marca-dia prazo', text: 'Prazo de tarefa' }), el('span', { class: 'marca-dia esporte', text: 'Esporte' }),
+        el('span', { class: 'marca-dia prazo', text: 'Prazo de tarefa' }),
         el('span', { class: 'marca-dia vestibular', text: 'Vestibular' })),
       el('div', { class: 'calendario' }, el('div', { class: 'rolagem-mes' }, grade(container)), painelDia(estado.dia)),
       App.agenda.secao(),
