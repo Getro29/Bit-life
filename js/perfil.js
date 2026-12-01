@@ -7,7 +7,6 @@ App.perfil = (() => {
   const ARQUIVO = 'Caderno/perfil.md';
   const PASTA_IMG = 'Caderno/imagens';
   const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
-  const DIAS = 30;
 
   const doc = () => App.store.obter(ARQUIVO);
   const dados = () => ({ nome: '', frase: '', foto: null, capa: null, ...(doc()?.meta || {}) });
@@ -53,35 +52,22 @@ App.perfil = (() => {
   }
 
   // ---------------- equilíbrio (gráfico de radar) ----------------
-  // Cada eixo vai de 0 a 100% e olha os últimos 30 dias (a partir do primeiro check-in).
+  // Decisão do usuário: só os dados da grade "Mês em quadradinhos" de Hábitos, do mês atual.
+  // Dias contados = dias já vividos do mês, a partir do primeiro check-in (igual à grade).
   function diasDaJanela() {
-    const hoje = App.hoje();
+    const agora = new Date();
     const primeiro = App.store.listar({ pasta: 'Diario', tipo: 'diario' }).map(d => String(d.meta.data || d.nome)).sort()[0];
     if (!primeiro) return [];
-    return Array.from({ length: DIAS }, (_, i) => App.somarDias(hoje, -i)).filter(d => d >= primeiro);
+    return App.diario.diasDoMes(agora.getFullYear(), agora.getMonth()).filter(d => d <= App.hoje() && d >= primeiro);
   }
-  // Cada área é a média das suas partes (0 a 1). Todo hábito e métrica entra na área escolhida em
-  // Hábitos (fração dos dias em que foi feito); "Socializar" mantém a meta de 3 dias por semana.
+  // Cada área é a média dos hábitos e métricas dela (fração dos dias marcados na grade);
+  // "Socializar" mantém a meta de 3 dias por semana.
   function equilibrio() {
     const dias = diasDaJanela();
     if (!dias.length) return null;
     const media = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
     const limitar = x => Math.max(0, Math.min(1, x));
-    const semanas = Math.max(1, dias.length / 7);
-    const ini = dias[dias.length - 1];
     const partes = { saude: [], estudo: [], diversao: [], social: [] };
-
-    // Saúde: sono de 7 h ou mais (e registros na Dieta, se você usa a página).
-    partes.saude.push({ nome: 'Sono de 7 h ou mais', v: media(dias.map(d => { const h = Number(App.diario.meta(d).sono_horas); return h >= 7 ? 1 : h >= 6 ? 0.5 : 0; })) });
-    if (App.store.listar({ pasta: 'Dieta/Registros' }).length) partes.saude.push({ nome: 'Dias com registro na Dieta', v: media(dias.map(d => (App.store.obter(`Dieta/Registros/${d}.md`) ? 1 : 0))) });
-    // Estudo: tempo cronometrado (meta de 1 h por dia) e livros (meta de 1 terminado por semana; meio ponto em andamento).
-    partes.estudo.push({ nome: 'Tempo de estudo (meta 1 h/dia)', v: media(dias.map(d => limitar((Number(App.diario.meta(d).estudo_minutos) || 0) / 60))) });
-    const livros = App.livros.todos();
-    partes.estudo.push({ nome: 'Livros lidos e em leitura', v: limitar((livros.filter(x => x.meta.status === 'lido' && String(x.meta.fim || '') >= ini).length + livros.filter(x => x.meta.status === 'lendo').length * 0.5) / semanas) });
-    // Diversão: filmes, séries e animes (meta de 1 terminado por semana; meio ponto em andamento).
-    const telas = App.entretenimento.todos();
-    partes.diversao.push({ nome: 'Filmes, séries e animes', v: limitar((telas.filter(x => x.meta.status === 'visto' && String(x.meta.fim || '') >= ini).length + telas.filter(x => x.meta.status === 'vendo').length * 0.5) / semanas) });
-    // Hábitos e métricas, cada um na sua área.
     for (const h of [...App.diario.habitos(), ...App.diario.metricas()]) {
       const ar = App.diario.area(h);
       if (!partes[ar]) continue;
@@ -110,7 +96,7 @@ App.perfil = (() => {
     // (i, f, z) → ponto na tela. z = altura (0 no chão).
     const proj = (i, f, z = 0) => { const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n + giro; return [C + Math.cos(ang) * R * f, CY + Math.sin(ang) * R * f * INCL - z, Math.sin(ang)]; };
     const pts = l => l.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
-    const descricao = `Equilíbrio dos últimos ${r.dias} dias: ` + r.eixos.map(e => `${e.nome} ${e.valor}%`).join(', ') + '.';
+    const descricao = `Equilíbrio do mês (${r.dias} dias da grade de hábitos): ` + r.eixos.map(e => `${e.nome} ${e.valor}%`).join(', ') + '.';
     const svg = no('svg', { viewBox: '-70 0 440 290', class: 'radar radar-3d radar-plano', role: 'group', 'aria-label': descricao });
     const aneis = [0.25, 0.5, 0.75, 1].map(f => no('polygon', { class: 'radar-anel' + (f === 1 ? ' externo' : '') }));
     const eixos = r.eixos.map(() => no('line', { class: 'radar-eixo' }));

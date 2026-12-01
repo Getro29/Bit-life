@@ -240,12 +240,9 @@ Definida pelo usuário: **XP vem dos hábitos do check-in diário.**
 
 ## Gráfico de equilíbrio (radar)
 
-`App.perfil.equilibrio()`: últimos 30 dias (a partir do primeiro check-in), 0–100% por eixo:
-- **Saúde:** média diária de sono ≥ 7 h (6 h = meio), hábito de exercício (nome com exerc/treino/
-  academia/corrida…) e alimentação (hábito com "dieta" ou registro em `Dieta/Registros/`).
-- **Estudo:** `estudo_minutos` por dia, meta 60 min.
-- **Diversão:** livros/filmes/séries terminados na janela (+0,5 por item em andamento), meta 1 por semana.
-- **Socialização:** dias com o hábito Socializar marcado, meta 3 por semana.
+`App.perfil.equilibrio()`: decisão do usuário — usa **só a grade "Mês em quadradinhos" de Hábitos, do mês atual**
+(dias já vividos, a partir do primeiro check-in). Cada eixo é a média dos hábitos/métricas da sua área (fração dos dias
+marcados); Socializar tem meta de 3 dias por semana. Sono, Dieta, temporizador, livros e filmes não entram.
 Não mexe no XP. Selos do perfil também são calculados na hora (nada gravado).
 
 ## Animação e design
