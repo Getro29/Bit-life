@@ -978,3 +978,11 @@ main:focus, main:focus-visible { outline: none; }
 /* Radar plano (sem giro 3D): ocupa a largura do cartão */
 .radar-figura { width: 100%; margin: 0; }
 .radar-plano .radar-item { cursor: pointer; }
+
+/* Ordenar estantes e coração de favorito (Leitura e Entretenimento) */
+.ordem { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.com-favorito { position: relative; }
+.favorito.icone { position: absolute; top: 14px; right: 14px; z-index: 1; padding: 6px; border-radius: 999px; background: var(--superficie); color: var(--texto); border: 2px solid var(--contorno, var(--borda)); line-height: 0; }
+.favorito .ico { width: 18px; height: 18px; fill: none; }
+.favorito[aria-pressed="true"] { color: #d6336c; }
+.favorito[aria-pressed="true"] .ico { fill: currentColor; }

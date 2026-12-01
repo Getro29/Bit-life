@@ -39,7 +39,35 @@ App.catalogo = (() => {
       const ids = v.industryIdentifiers || [];
       const isbn = (ids.find(i => i.type === 'ISBN_13') || ids.find(i => i.type === 'ISBN_10'))?.identifier || null;
       const img = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail;
-      return {
+      // Ordem das estantes (Leitura e Entretenimento): data, nota ou A–Z.
+  const ORDENS = { data: 'Data', nota: 'Nota', alfabetica: 'A–Z' };
+  function ordenar(docs, modo, titulo) {
+    const nome = (a, b) => titulo(a).localeCompare(titulo(b), 'pt-BR');
+    const data = d => String(d.meta.fim || d.meta.inicio || '');
+    const cmp = {
+      nota: (a, b) => (Number(b.meta.nota) || 0) - (Number(a.meta.nota) || 0) || nome(a, b),
+      alfabetica: nome,
+      data: (a, b) => data(b).localeCompare(data(a)) || nome(a, b),
+    }[modo] || nome;
+    return docs.slice().sort(cmp);
+  }
+  function seletorOrdem(valor, aoMudar) {
+    return el('label', { class: 'ordem' }, 'Ordenar por ',
+      el('select', { onchange: e => aoMudar(e.target.value) },
+        Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, selected: v === valor, text: r }))));
+  }
+  // Coração de favorito: grava favorito: true/false no próprio arquivo.
+  function botaoFavorito(doc, nome) {
+    const fav = doc.meta.favorito === true;
+    return el('button', {
+      type: 'button', class: 'favorito icone', 'aria-pressed': String(fav),
+      'aria-label': (fav ? 'Tirar dos favoritos: ' : 'Favoritar: ') + nome,
+      onclick: () => App.tentar(() => App.store.alterar(doc.caminho, d => ({ meta: { ...d.meta, favorito: !(d.meta.favorito === true) }, corpo: d.corpo })), 'Não foi possível favoritar'),
+    }, App.icone('coracao'));
+  }
+
+  return {
+    ordenar, seletorOrdem, botaoFavorito,
         fonte: 'Google Books', titulo: [v.title, v.subtitle].filter(Boolean).join(': '),
         autor: (v.authors || []).join(', ') || null, ano: ano(v.publishedDate), paginas: v.pageCount || null,
         isbn, capa: img ? https(img).replace('&edge=curl', '') : null,

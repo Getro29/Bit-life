@@ -181,8 +181,8 @@ App.perfil = (() => {
   }
 
   function favoritos() {
-    const melhores = l => l.filter(d => Number(d.meta.nota) >= 5).sort((a, b) => Number(b.meta.nota) - Number(a.meta.nota) || String(b.meta.fim || '').localeCompare(String(a.meta.fim || '')));
-    return [...melhores(App.livros.todos()), ...melhores(App.entretenimento.todos())].slice(0, 6);
+    const melhores = l => l.filter(d => d.meta.favorito === true).sort((a, b) => Number(b.meta.nota) - Number(a.meta.nota) || String(b.meta.fim || '').localeCompare(String(a.meta.fim || '')));
+    return [...melhores(App.livros.todos()), ...melhores(App.entretenimento.todos())];
   }
 
   // ---------------- edição ----------------
@@ -258,7 +258,7 @@ App.perfil = (() => {
                 el('a', { class: 'botao secundario', href: '#/perfil/selos', text: 'Todos os selos' }))),
             App.selos.vitrine()),
           el('section', { class: 'caixa', 'aria-labelledby': 'perfil-favoritos' }, el('h2', { id: 'perfil-favoritos', text: 'Favoritos' }),
-            favoritos().length ? el('ul', { class: 'vitrine' }, favoritos().map(capinha)) : el('p', { class: 'vazio', text: 'Livros, filmes e séries com nota 5 aparecem aqui.' })),
+            favoritos().length ? el('ul', { class: 'vitrine' }, favoritos().map(capinha)) : el('p', { class: 'vazio', text: 'Toque no coração de um livro, filme, série ou anime para ele aparecer aqui.' })),
           andamento.length ? el('section', { class: 'caixa', 'aria-labelledby': 'perfil-agora' }, el('h2', { id: 'perfil-agora', text: 'Agora' }),
             el('ul', { class: 'vitrine' }, andamento.slice(0, 6).map(capinha))) : null),
         el('aside', { class: 'perfil-lateral' },

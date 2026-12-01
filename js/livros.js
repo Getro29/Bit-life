@@ -5,7 +5,7 @@ App.livros = (() => {
   const { el } = App;
   const PASTA = 'Livros';
   const STATUS = { lendo: 'Lendo', 'quero-ler': 'Quero ler', lido: 'Lidos' };
-  const estado = { aba: 'lendo', busca: '' };
+  const estado = { aba: 'lendo', busca: '', ordem: 'data' };
 
   const todos = () => App.store.listar({ pasta: PASTA, tipo: 'livro' });
   const titulo = d => d.meta.titulo || d.nome;
@@ -133,7 +133,8 @@ App.livros = (() => {
 
   function cartao(d) {
     const m = d.meta;
-    return el('li', {},
+    return el('li', { class: 'com-favorito' },
+      App.catalogo.botaoFavorito(d, titulo(d)),
       el('button', { type: 'button', class: 'obra', onclick: () => ver(d) },
         App.catalogo.capa(m.capa, titulo(d)),
         el('strong', { text: titulo(d) }),
@@ -172,9 +173,8 @@ App.livros = (() => {
     const desenhar = () => {
       const q = estado.busca.trim().toLowerCase();
       const docs = todosDocs.filter(d => (d.meta.status || 'quero-ler') === estado.aba)
-        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.autor], [titulo(d), d.meta.autor, d.corpo, ...App.lista(d.meta.tags)].join(' ')))
-        .sort((a, b) => String(b.meta.fim || b.meta.inicio || '').localeCompare(String(a.meta.fim || a.meta.inicio || '')) || titulo(a).localeCompare(titulo(b), 'pt-BR'));
-      grade.replaceChildren(...(docs.length ? docs.map(cartao) : [el('li', { class: 'vazio', text: 'Nenhum livro nesta estante.' })]));
+        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.autor], [titulo(d), d.meta.autor, d.corpo, ...App.lista(d.meta.tags)].join(' ')));
+      grade.replaceChildren(...(docs.length ? App.catalogo.ordenar(docs, estado.ordem, titulo).map(cartao) : [el('li', { class: 'vazio', text: 'Nenhum livro nesta estante.' })]));
     };
     desenhar();
     const anoAtual = String(new Date().getFullYear());
@@ -195,6 +195,7 @@ App.livros = (() => {
             text: `${r} (${todosDocs.filter(d => (d.meta.status || 'quero-ler') === v).length})`,
             onclick: () => { estado.aba = v; render(container); },
           }))),
+        App.catalogo.seletorOrdem(estado.ordem, v => { estado.ordem = v; desenhar(); }),
         el('input', { type: 'search', placeholder: 'Buscar livros…', 'aria-label': 'Buscar livros', value: estado.busca,
           oninput: e => { estado.busca = e.target.value; desenhar(); } })),
       grade);

@@ -8,7 +8,7 @@ App.entretenimento = (() => {
   const STATUS_FORM = { 'quero-ver': 'Quero ver', vendo: 'Assistindo', visto: 'Visto' };
   const CATEGORIAS = { filme: 'Filme', serie: 'Série', anime: 'Anime' };
   const PLURAL = { '': 'Tudo', filme: 'Filmes', serie: 'Séries', anime: 'Animes' };
-  const estado = { aba: 'vendo', categoria: '', busca: '' };
+  const estado = { aba: 'vendo', categoria: '', busca: '', ordem: 'data' };
 
   const todos = () => App.store.listar({ pasta: PASTA, tipo: 'entretenimento' });
   const titulo = d => d.meta.titulo || d.nome;
@@ -145,7 +145,8 @@ App.entretenimento = (() => {
 
   function cartao(d) {
     const m = d.meta;
-    return el('li', {},
+    return el('li', { class: 'com-favorito' },
+      App.catalogo.botaoFavorito(d, titulo(d)),
       el('button', { type: 'button', class: 'obra', onclick: () => ver(d) },
         App.catalogo.capa(m.capa, titulo(d)),
         el('strong', { text: titulo(d) }),
@@ -185,9 +186,8 @@ App.entretenimento = (() => {
     const desenhar = () => {
       const q = estado.busca.trim().toLowerCase();
       const docs = daCategoria.filter(d => (d.meta.status || 'quero-ver') === estado.aba)
-        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.titulo_original, d.meta.criador], [titulo(d), d.meta.criador, d.meta.titulo_original, d.corpo, ...App.lista(d.meta.tags)].join(' ')))
-        .sort((a, b) => String(b.meta.fim || b.meta.inicio || '').localeCompare(String(a.meta.fim || a.meta.inicio || '')) || titulo(a).localeCompare(titulo(b), 'pt-BR'));
-      grade.replaceChildren(...(docs.length ? docs.map(cartao) : [el('li', { class: 'vazio', text: 'Nada nesta lista.' })]));
+        .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.titulo_original, d.meta.criador], [titulo(d), d.meta.criador, d.meta.titulo_original, d.corpo, ...App.lista(d.meta.tags)].join(' ')));
+      grade.replaceChildren(...(docs.length ? App.catalogo.ordenar(docs, estado.ordem, titulo).map(cartao) : [el('li', { class: 'vazio', text: 'Nada nesta lista.' })]));
     };
     desenhar();
     const anoAtual = String(new Date().getFullYear());
@@ -214,6 +214,7 @@ App.entretenimento = (() => {
             text: `${r} (${daCategoria.filter(d => (d.meta.status || 'quero-ver') === v).length})`,
             onclick: () => { estado.aba = v; render(container); },
           }))),
+        App.catalogo.seletorOrdem(estado.ordem, v => { estado.ordem = v; desenhar(); }),
         el('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar filmes, séries e animes', value: estado.busca,
           oninput: e => { estado.busca = e.target.value; desenhar(); } })),
       grade);

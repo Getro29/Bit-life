@@ -155,11 +155,11 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
   (revisão espaçada: intervalos de 1, 3, 7, 14, 30, 60, 120 dias)
 - **entrada:** `tipo, criado (AAAA-MM-DDTHH:MM), tags` — o texto capturado é o corpo.
 - **livro:** `tipo, titulo, autor, status (quero-ler|lendo|lido), nota (0–5), paginas,
-  inicio, fim, tags` + opcionais `ano, isbn, capa (URL), sinopse, generos, goodreads_id`
+  inicio, fim, tags` + opcionais `ano, isbn, capa (URL), sinopse, generos, goodreads_id, favorito (true|false)`
   — a resenha é o corpo Markdown.
 - **entretenimento:** `tipo, titulo, categoria (filme|serie|anime), status (quero-ver|vendo|visto),
   nota (0–5, aceita meia estrela), criador, ano, temporadas, episodios, inicio, fim, capa, tags`
-  + opcionais `sinopse, generos, link, titulo_original, letterboxd_uri` — resenha no corpo.
+  + opcionais `sinopse, generos, link, titulo_original, letterboxd_uri, favorito (true|false)` — resenha no corpo.
 - **evento:** `tipo, titulo, data, hora, hora_fim, repetir (nao|semanal|mensal|anual), local,
   tags, criado` — descrição no corpo. Feriados **não** são arquivos: são calculados.
 - **arte:** `tipo, titulo, artista, ano, colecao, imagem (caminho na pasta) ou imagem_url,
@@ -370,7 +370,8 @@ retrato com foto no Início, página Perfil com capa, foto, frase, sobre mim, n�
   ano, nota, capa (URL) e nome do perfil — nunca resenha, tags ou outro dado. A página `ver` abre sem
   pasta, valida e limpa tudo de novo, e convida a pessoa a começar o próprio Bit-life (não precisa de
   repositório). Botões: diálogo do livro/filme e ícone no cartão de nível.
-- Perfil: Favoritos só com nota 5.
+- Perfil: Favoritos são só os itens com coração (`favorito: true`), não mais a nota 5.
+- Leitura e Entretenimento: ordenar por data, nota ou A–Z; coração no cartão grava `favorito` no arquivo.
 - Notas viraram aba de Estudo; nova aba Cadernos (temas, texto Markdown, vídeos com carregar-ao-clicar,
   imagens por botão, colar ou arrastar).
 - Timeboxing largo: períodos Manhã/Tarde/Noite (e Madrugada opcional) lado a lado, sem rolagem interna,
