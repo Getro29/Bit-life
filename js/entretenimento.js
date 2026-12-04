@@ -199,6 +199,7 @@ App.entretenimento = (() => {
         el('div', { class: 'acoes' },
           el('button', { type: 'button', class: 'secundario', text: 'Importar do Letterboxd', onclick: ajudaImportar }),
           el('button', { type: 'button', class: 'secundario', text: 'Atualizar', title: 'Procura as capas que faltam pelo título e diretor', onclick: completarCapas }),
+          el('button', { type: 'button', class: 'secundario', text: 'Remover todas as capas', onclick: () => App.catalogo.removerCapas(todos().filter(d => !estado.categoria || categoria(d.meta) === estado.categoria)) }),
           el('button', { type: 'button', text: '+ Adicionar', onclick: () => editar(null) }))),
       el('p', { class: 'resumo', text: `Em ${anoAtual}: ${vistosAno('filme')} filme(s), ${vistosAno('serie')} série(s) e ${vistosAno('anime')} anime(s) vistos.` }),
       el('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por categoria' },

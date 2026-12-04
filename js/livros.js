@@ -186,6 +186,7 @@ App.livros = (() => {
         el('div', { class: 'acoes' },
           el('button', { type: 'button', class: 'secundario', text: 'Importar do Goodreads', onclick: ajudaImportar }),
           el('button', { type: 'button', class: 'secundario', text: 'Atualizar', title: 'Procura as capas que faltam pelo título e autor', onclick: completarCapas }),
+          el('button', { type: 'button', class: 'secundario', text: 'Remover todas as capas', onclick: () => App.catalogo.removerCapas(todos()) }),
           el('button', { type: 'button', text: '+ Novo livro', onclick: () => editar(null) }))),
       el('p', { class: 'resumo', text: `${lidosAno} livro(s) lido(s) em ${anoAtual}.` }),
       el('div', { class: 'barra' },

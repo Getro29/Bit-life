@@ -354,6 +354,17 @@ App.catalogo = (() => {
     return sobrou;
   }
 
+  // Botão "Remover capas": apaga o campo capa de todos os itens da estante (os arquivos continuam).
+  async function removerCapas(docs) {
+    const com = docs.filter(d => d.meta.capa);
+    if (!com.length) { App.toast('Nenhum item tem capa.'); return; }
+    if (!App.confirmar(`Remover a capa de ${com.length} item(ns)? Depois dá para buscar de novo com "Atualizar".`)) return;
+    App.emLote = true;
+    try { for (const d of com) await App.tentar(() => App.store.gravar(d.caminho, { ...d.meta, capa: null }, d.corpo), 'Não foi possível salvar'); }
+    finally { App.emLote = false; App.emit('dados'); }
+    App.toast(`${com.length} capa(s) removida(s).`);
+  }
+
   // Botão "Atualizar": procura as capas que faltam pelo nome + autor/diretor nos catálogos e, para as que
   // não aparecerem, abre uma lista com atalho para o Google Imagens e um campo para colar o endereço da imagem.
   // (O Google Imagens não tem acesso público para sites; a busca abre numa aba e você escolhe a capa.)
@@ -564,7 +575,7 @@ App.catalogo = (() => {
   }
 
   return {
-    ordenar, seletorOrdem, botaoFavorito, atualizarCapas,
+    ordenar, seletorOrdem, botaoFavorito, atualizarCapas, removerCapas,
     buscar, parecido, semelhanca, capa, dialogoBusca, blocoCapa, completarCapas, mesclar, lerCSV, deGoodreads, deLetterboxd,
     importarGoodreads, importarLetterboxd, fontes: FONTES,
   };
