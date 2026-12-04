@@ -167,17 +167,17 @@ App.entretenimento = (() => {
         el('li', { text: 'Descompacte o arquivo .zip baixado (clique com o botão direito → Extrair tudo).' }),
         el('li', { text: 'Volte aqui, clique em “Escolher arquivos” e selecione watched.csv, ratings.csv, reviews.csv e watchlist.csv (pode selecionar vários de uma vez).' })),
       el('p', { text: 'Filmes novos são criados; nos que já existem, só os campos vazios são preenchidos. Nada é apagado.' }),
-      el('p', { class: 'dica', text: 'O Letterboxd só tem filmes. Séries e animes você adiciona aqui mesmo, com a busca de capas. Depois de importar, use “Completar capas”.' })), [
+      el('p', { class: 'dica', text: 'O Letterboxd só tem filmes. Séries e animes você adiciona aqui mesmo, com a busca de capas. Depois de importar, use “Atualizar”.' })), [
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
       el('button', { type: 'button', text: 'Escolher arquivos', onclick: () => { dlg.close(); importar(); } }),
     ]);
   }
 
-  const completarCapas = () => App.catalogo.completarCapas(
+  const completarCapas = () => App.catalogo.atualizarCapas(
     todos().filter(d => !estado.categoria || categoria(d.meta) === estado.categoria),
-    d => categoria(d.meta), d => titulo(d),
-    (meta, r) => App.catalogo.mesclar(meta, r, { criador: 'autor', ano: 'ano', episodios: 'episodios', sinopse: 'sinopse', generos: 'generos', link: 'link' }));
+    d => categoria(d.meta), d => [titulo(d), d.meta.criador].filter(Boolean).join(' '),
+    (meta, r) => App.catalogo.mesclar(meta, r, { criador: 'autor', ano: 'ano', episodios: 'episodios', sinopse: 'sinopse', generos: 'generos', link: 'link' }), titulo);
 
   function render(container) {
     const todosDocs = todos();
@@ -198,7 +198,7 @@ App.entretenimento = (() => {
         el('h1', { text: 'Entretenimento' }),
         el('div', { class: 'acoes' },
           el('button', { type: 'button', class: 'secundario', text: 'Importar do Letterboxd', onclick: ajudaImportar }),
-          el('button', { type: 'button', class: 'secundario', text: 'Completar capas', onclick: completarCapas }),
+          el('button', { type: 'button', class: 'secundario', text: 'Atualizar', title: 'Procura as capas que faltam pelo título e diretor', onclick: completarCapas }),
           el('button', { type: 'button', text: '+ Adicionar', onclick: () => editar(null) }))),
       el('p', { class: 'resumo', text: `Em ${anoAtual}: ${vistosAno('filme')} filme(s), ${vistosAno('serie')} série(s) e ${vistosAno('anime')} anime(s) vistos.` }),
       el('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por categoria' },

@@ -67,7 +67,7 @@ App.perfil = (() => {
     if (!dias.length) return null;
     const media = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
     const limitar = x => Math.max(0, Math.min(1, x));
-    const partes = { saude: [], estudo: [], diversao: [], social: [] };
+    const partes = { saude: [], estudo: [], diversao: [], social: [], financeiro: [] };
     for (const h of [...App.diario.habitos(), ...App.diario.metricas()]) {
       const ar = App.diario.area(h);
       if (!partes[ar]) continue;
@@ -78,7 +78,7 @@ App.perfil = (() => {
 
     const pct = x => Math.round(x * 100);
     const eixo = (id, nome) => ({ id, nome, valor: pct(media(partes[id].map(x => x.v))), partes: partes[id].map(x => ({ nome: x.nome, valor: pct(x.v) })) });
-    return { dias: dias.length, eixos: [eixo('saude', 'Saúde'), eixo('estudo', 'Estudo'), eixo('diversao', 'Diversão'), eixo('social', 'Socialização')] };
+    return { dias: dias.length, eixos: [eixo('saude', 'Saúde'), eixo('estudo', 'Estudo'), eixo('diversao', 'Diversão'), eixo('social', 'Socialização'), eixo('financeiro', 'Financeiro')] };
   }
 
   // Radar plano e estático (SVG): o losango externo é 100%, anéis a cada 25%.

@@ -5,11 +5,52 @@ App.painel = (() => {
   const { el } = App;
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-  function cartao(titulo, link, conteudo, classe = '') {
-    return el('section', { class: 'cartao-painel ' + classe },
-      el('header', {}, el('h2', { text: titulo }), link ? el('a', { href: link, text: 'Ver tudo' }) : null),
+  const semMovimento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // Cartão do Início: ícone, título, atalho "Abrir" e um brilho que segue o mouse.
+  function cartao(titulo, link, conteudo, classe = '', icone = null) {
+    const no = el('section', { class: 'cartao-painel nicho ' + classe },
+      el('header', {},
+        el('h2', {}, icone ? el('span', { class: 'nicho-icone', 'aria-hidden': 'true' }, App.icone(icone)) : null, titulo),
+        link ? el('a', { href: link, class: 'nicho-abrir', 'aria-label': 'Abrir ' + titulo }, 'Abrir ', el('span', { 'aria-hidden': 'true', text: '→' })) : null),
       conteudo);
+    no.addEventListener('pointermove', e => {
+      const r = no.getBoundingClientRect();
+      no.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+      no.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+    });
+    return no;
   }
+
+  // ---------------- galeria (imagens da página Arte) ----------------
+  function galeria() {
+    const obras = App.arte.todas().filter(d => d.meta.imagem || d.meta.imagem_url).slice().sort(() => Math.random() - 0.5).slice(0, 8);
+    if (!obras.length) return el('p', { class: 'vazio' }, 'Sua galeria está vazia. ', el('a', { href: '#/arte', text: 'Adicione imagens em Arte' }), '.');
+    let i = 0; let pausado = false;
+    const nome = d => d.meta.titulo || d.nome;
+    const palco = el('a', { href: '#/arte', class: 'galeria-palco', 'aria-label': 'Abrir a galeria de Arte' });
+    const legenda = el('p', { class: 'galeria-legenda' });
+    const miniaturas = obras.map((d, k) => el('button', { type: 'button', class: 'galeria-mini', 'aria-label': 'Mostrar ' + nome(d),
+      onclick: () => mostrar(k) }, App.arte.imagem(d.meta, '', 'galeria-mini-img')));
+    function mostrar(k) {
+      i = k;
+      const img = App.arte.imagem(obras[k].meta, nome(obras[k]), 'galeria-img');
+      const antigo = palco.querySelector('.galeria-img.ativa');
+      palco.append(img);
+      requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('ativa')));
+      if (antigo) { antigo.classList.remove('ativa'); setTimeout(() => antigo.remove(), 900); }
+      legenda.replaceChildren(el('strong', { text: nome(obras[k]) }), obras[k].meta.artista ? el('span', { class: 'dica', text: ' · ' + obras[k].meta.artista }) : '');
+      miniaturas.forEach((m, j) => m.setAttribute('aria-pressed', String(j === k)));
+    }
+    mostrar(0);
+    const raiz = el('div', { class: 'galeria' }, palco, legenda, obras.length > 1 ? el('div', { class: 'galeria-minis' }, miniaturas) : null);
+    if (obras.length > 1 && !semMovimento()) {
+      raiz.addEventListener('mouseenter', () => { pausado = true; }); raiz.addEventListener('mouseleave', () => { pausado = false; });
+      const t = setInterval(() => { if (!raiz.isConnected) { clearInterval(t); return; } if (!pausado && !document.hidden) mostrar((i + 1) % obras.length); }, 5000);
+    }
+    return raiz;
+  }
+
+  const ROTA_TEMA = { Hoje: '#/calendario', Tarefas: '#/tarefas', 'Hábitos': '#/habitos', Dieta: '#/dieta', 'Finanças': '#/financas', Estudo: '#/estudo', 'Mês': '#/habitos' };
   const lista = (itens, vazio) => (itens.length ? el('ul', { class: 'lista-simples' }, itens) : el('p', { class: 'vazio', text: vazio }));
   const horas = min => (min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`);
   const juntar = l => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
@@ -205,20 +246,24 @@ App.painel = (() => {
           App.perfil.radar())),
       el('section', { class: 'briefing', 'aria-labelledby': 'titulo-briefing' },
         el('header', {}, el('h2', { id: 'titulo-briefing', text: 'Briefing do dia' })),
-        el('dl', {}, frases.map(f => el('div', { class: 'briefing-item' }, el('dt', { text: f.tema }), el('dd', { text: f.texto }))))),
+        el('ul', { class: 'briefing-lista' }, frases.map((f, k) => el('li', { style: `--i:${k}` }, el('a', { class: 'briefing-item', href: ROTA_TEMA[f.tema] || '#/' },
+          el('span', { class: 'briefing-tema', text: f.tema }), el('span', { class: 'briefing-texto', text: f.texto }), el('span', { class: 'briefing-seta', 'aria-hidden': 'true', text: '→' })))))),
       el('div', { class: 'grade-painel' },
-        cartao('Check-in de hoje', '#/habitos', App.habitos.checkin(App.hoje(), () => areaNivel.replaceChildren(App.gamificacao.cartao())), 'cartao-checkin'),
+        cartao('Galeria', '#/arte', galeria(), 'nicho-galeria', 'paleta'),
+        cartao('Check-in de hoje', '#/habitos', App.habitos.checkin(App.hoje(), () => areaNivel.replaceChildren(App.gamificacao.cartao())), 'cartao-checkin', 'alvo'),
         cartao('Próximos dias', '#/calendario', lista.length ? el('ul', { class: 'lista-simples' }, lista.map(x => el('li', {},
           x.abrir ? el('button', { type: 'button', class: 'link', text: x.titulo, onclick: x.abrir }) : el('span', { text: x.titulo }),
           el('span', { class: 'selo ' + (x.tipo === 'tarefa' ? (App.diasAte(x.data) <= 0 ? 'perigo' : 'alerta') : x.tipo === 'feriado' ? 'perigo' : 'info'), text: quando(x.data, x.hora) })))) :
-          el('p', { class: 'vazio', text: 'Nada nos próximos 3 dias.' })),
-        cartao('Em andamento', null, carrossel(emAndamento, 'Nenhum livro ou série em andamento.')),
+          el('p', { class: 'vazio', text: 'Nada nos próximos 3 dias.' }), '', 'agenda'),
+        cartao('Em andamento', '#/leitura', carrossel(emAndamento, 'Nenhum livro ou série em andamento.'), '', 'livro'),
         cartao('Finanças', '#/financas', fin.temDados ? el('div', { class: 'mini-financas' },
           el('p', { class: 'numero-grande' }, el('strong', { class: fin.saldoGeral < 0 ? 'negativo' : '', text: brl(fin.saldoGeral) }), ' em caixa'),
           el('p', { class: 'dica', text: `Este mês: +${brl(fin.entradas)} · −${brl(fin.saidas)}` }),
           fin.proximos.length ? el('ul', { class: 'lista-simples' }, fin.proximos.slice(0, 3).map(i => el('li', {},
             el('span', { text: i.descricao }), el('span', { class: 'selo ' + (i.data < App.hoje() ? 'perigo' : 'info'), text: `${brl(i.valor)} · ${quando(i.data)}` })))) : null)
-          : el('p', { class: 'vazio', text: 'Comece anotando o que entra e sai na página Finanças.' }))));
+          : el('p', { class: 'vazio', text: 'Comece anotando o que entra e sai na página Finanças.' }), '', 'carteira')));
+    // Entrada em cascata dos nichos.
+    container.querySelectorAll('.inicio-perfil > *, .briefing, .grade-painel > .nicho').forEach((n, k) => { n.classList.add('entra'); n.style.setProperty('--d', k); });
   }
 
   return { render, briefing };

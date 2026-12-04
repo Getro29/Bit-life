@@ -239,5 +239,5 @@ App.arte = (() => {
       area);
   }
 
-  return { render, todas };
+  return { render, todas, imagem };
 })();

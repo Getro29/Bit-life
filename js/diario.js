@@ -46,12 +46,13 @@ App.diario = (() => {
   const metricas = () => config().metricas;
   // Área do equilíbrio de cada hábito/métrica (saude, estudo, diversao, social ou nenhuma).
   // Fica em "areas" no mesmo arquivo; sem escolha, o nome decide (Treino → saúde, Socializar → social…).
-  const AREAS = [['saude', 'Saúde'], ['estudo', 'Estudo'], ['diversao', 'Diversão'], ['social', 'Socialização'], ['nenhuma', 'Não conta']];
+  const AREAS = [['saude', 'Saúde'], ['estudo', 'Estudo'], ['diversao', 'Diversão'], ['social', 'Socialização'], ['financeiro', 'Financeiro'], ['nenhuma', 'Não conta']];
   function areaPadrao(nome) {
     const s = App.slug(nome);
     if (/exerc|treino|academia|corrida|caminhad|muscula|esporte|pedal|natac|yoga|dieta|alimenta|comer|agua|dormir|sono|medita|saude/.test(s)) return 'saude';
     if (/estud|leitura|ler|livro|curso|idioma|ingles|revis|simulado/.test(s)) return 'estudo';
     if (/social|amigo|familia|encontr|ligar|conversa/.test(s)) return 'social';
+    if (/financ|dinheiro|poupar|guardar|invest|gasto|orcament|economi|planilha/.test(s)) return 'financeiro';
     if (/jogo|game|videogame|filme|serie|anime|musica|lazer|diversao|hobby|desenh/.test(s)) return 'diversao';
     return 'nenhuma';
   }

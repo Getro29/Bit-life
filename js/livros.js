@@ -5,10 +5,7 @@ App.livros = (() => {
   const { el } = App;
   const PASTA = 'Livros';
   const STATUS = { lendo: 'Lendo', 'quero-ler': 'Quero ler', lido: 'Lidos' };
-  const estado = { aba: 'lendo', busca: '', ordem: 'data', publicoMin: 0 };
-  // Nota do público geral (0 a 5, ex.: média do Goodreads/Google Books/Open Library).
-  const notaPublica = d => Number(d.meta.nota_publica) || 0;
-  const fmtNota = v => Number(v).toFixed(2).replace('.', ',');
+  const estado = { aba: 'lendo', busca: '', ordem: 'data' };
 
   const todos = () => App.store.listar({ pasta: PASTA, tipo: 'livro' });
   const titulo = d => d.meta.titulo || d.nome;
@@ -38,7 +35,6 @@ App.livros = (() => {
       nota: el('select', {}, [0, 1, 2, 3, 4, 5].map(n => el('option', { value: n, selected: Math.round(Number(m.nota || 0)) === n, text: n ? estrelas(n) : 'Sem nota' }))),
       paginas: el('input', { type: 'number', min: 0, value: m.paginas ?? '' }),
       ano: el('input', { type: 'number', min: 0, max: 3000, value: m.ano ?? '' }),
-      nota_publica: el('input', { type: 'number', min: 0, max: 5, step: 0.01, value: m.nota_publica ?? '', placeholder: 'ex.: 4,12' }),
       isbn: el('input', { type: 'text', value: m.isbn || '', inputmode: 'numeric' }),
       inicio: el('input', { type: 'date', value: m.inicio || '' }),
       fim: el('input', { type: 'date', value: m.fim || '' }),
@@ -51,7 +47,7 @@ App.livros = (() => {
       termo: () => [f.titulo.value, f.autor.value].filter(Boolean).join(' '),
       aoEscolher: r => {
         preencher('titulo', r.titulo); preencher('autor', r.autor); preencher('paginas', r.paginas);
-        preencher('ano', r.ano); preencher('isbn', r.isbn); preencher('nota_publica', r.nota_publica);
+        preencher('ano', r.ano); preencher('isbn', r.isbn);
         if (r.sinopse && !m.sinopse) extras.sinopse = r.sinopse;
         if (r.generos?.length && !App.lista(m.generos).length) extras.generos = r.generos;
         App.toast('Informações preenchidas. Confira e salve.');
@@ -63,7 +59,6 @@ App.livros = (() => {
       App.campo('Autor(a)', f.autor),
       App.campo('Status', f.status, { voz: false }),
       App.campo('Nota', f.nota, { voz: false }),
-      App.campo('Nota do público (0 a 5)', f.nota_publica, { voz: false }),
       App.campo('Páginas', f.paginas, { voz: false }),
       App.campo('Ano de publicação', f.ano, { voz: false }),
       App.campo('ISBN', f.isbn, { voz: false }),
@@ -80,7 +75,6 @@ App.livros = (() => {
         ...(doc ? doc.meta : {}),
         tipo: 'livro', titulo: t, autor: f.autor.value.trim() || null, status,
         nota: Number(f.nota.value) || null, paginas: numero(f.paginas.value),
-        nota_publica: Math.min(5, Math.max(0, Number(String(f.nota_publica.value).replace(',', '.')) || 0)) || null,
         inicio: f.inicio.value || (status === 'lendo' && !m.inicio ? App.hoje() : null),
         fim: f.fim.value || (status === 'lido' ? App.hoje() : null),
         tags: App.tagsDeTexto(f.tags.value),
@@ -122,7 +116,6 @@ App.livros = (() => {
         el('p', { class: 'sobretitulo', text: [m.autor || 'Autor desconhecido', m.ano].filter(Boolean).join(' · ') }),
         el('p', { class: 'estrelas', 'aria-label': `Nota ${m.nota || 0} de 5`, text: estrelas(m.nota) }),
         el('div', { class: 'selos' },
-          m.nota_publica ? el('span', { class: 'selo info', text: `Público: ${fmtNota(m.nota_publica)} ★` }) : null,
           m.paginas ? el('span', { class: 'selo', text: `${m.paginas} páginas` }) : null,
           m.inicio ? el('span', { class: 'selo', text: 'Início ' + App.fmtData(m.inicio) }) : null,
           m.fim ? el('span', { class: 'selo', text: 'Fim ' + App.fmtData(m.fim) }) : null,
@@ -147,7 +140,6 @@ App.livros = (() => {
         el('strong', { text: titulo(d) }),
         el('span', { class: 'autor', text: m.autor || '' }),
         m.status === 'lido' ? el('span', { class: 'estrelas', 'aria-label': `Nota ${m.nota || 0} de 5`, text: estrelas(m.nota) }) : null,
-        m.nota_publica ? el('span', { class: 'dica', text: `Público ${fmtNota(m.nota_publica)} ★` }) : null,
         m.status === 'lido' && !String(d.corpo || '').trim() ? el('span', { class: 'selo alerta', text: 'sem resenha' }) : null));
   }
 
@@ -164,16 +156,16 @@ App.livros = (() => {
         el('li', { text: 'Clique em “Export Library” e baixe o arquivo .csv quando ficar pronto.' }),
         el('li', { text: 'Volte aqui, clique em “Escolher arquivo” e selecione esse .csv.' })),
       el('p', { text: 'Livros novos são criados; nos que já existem, só os campos vazios são preenchidos. Nada é apagado. Pode repetir sempre que quiser atualizar.' }),
-      el('p', { class: 'dica', text: 'As capas vêm do Open Library pelo ISBN. Para os que ficarem sem capa, use “Completar capas”.' })), [
+      el('p', { class: 'dica', text: 'As capas vêm do Open Library pelo ISBN. Para os que ficarem sem capa, use “Atualizar”.' })), [
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
       el('button', { type: 'button', text: 'Escolher arquivo', onclick: () => { dlg.close(); importar(); } }),
     ]);
   }
 
-  const completarCapas = () => App.catalogo.completarCapas(todos(), () => 'livro',
+  const completarCapas = () => App.catalogo.atualizarCapas(todos(), () => 'livro',
     d => [titulo(d), d.meta.autor].filter(Boolean).join(' '),
-    (meta, r) => App.catalogo.mesclar(meta, r, { nota_publica: 'nota_publica', autor: 'autor', paginas: 'paginas', ano: 'ano', isbn: 'isbn', sinopse: 'sinopse', generos: 'generos' }));
+    (meta, r) => App.catalogo.mesclar(meta, r, { autor: 'autor', paginas: 'paginas', ano: 'ano', isbn: 'isbn', sinopse: 'sinopse', generos: 'generos' }), titulo);
 
   function render(container) {
     const todosDocs = todos();
@@ -181,7 +173,6 @@ App.livros = (() => {
     const desenhar = () => {
       const q = estado.busca.trim().toLowerCase();
       const docs = todosDocs.filter(d => (d.meta.status || 'quero-ler') === estado.aba)
-        .filter(d => !estado.publicoMin || notaPublica(d) >= estado.publicoMin)
         .filter(d => App.catalogo.parecido(q, [titulo(d), d.meta.autor], [titulo(d), d.meta.autor, d.corpo, ...App.lista(d.meta.tags)].join(' ')));
       grade.replaceChildren(...(docs.length ? App.catalogo.ordenar(docs, estado.ordem, titulo).map(cartao) : [el('li', { class: 'vazio', text: 'Nenhum livro nesta estante.' })]));
     };
@@ -194,7 +185,7 @@ App.livros = (() => {
         el('h1', { text: 'Leitura' }),
         el('div', { class: 'acoes' },
           el('button', { type: 'button', class: 'secundario', text: 'Importar do Goodreads', onclick: ajudaImportar }),
-          el('button', { type: 'button', class: 'secundario', text: 'Completar capas', onclick: completarCapas }),
+          el('button', { type: 'button', class: 'secundario', text: 'Atualizar', title: 'Procura as capas que faltam pelo título e autor', onclick: completarCapas }),
           el('button', { type: 'button', text: '+ Novo livro', onclick: () => editar(null) }))),
       el('p', { class: 'resumo', text: `${lidosAno} livro(s) lido(s) em ${anoAtual}.` }),
       el('div', { class: 'barra' },
@@ -205,9 +196,6 @@ App.livros = (() => {
             onclick: () => { estado.aba = v; render(container); },
           }))),
         App.catalogo.seletorOrdem(estado.ordem, v => { estado.ordem = v; desenhar(); }),
-        el('label', { class: 'ordem' }, 'Nota do público ',
-          el('select', { onchange: e => { estado.publicoMin = Number(e.target.value); desenhar(); } },
-            [[0, 'Qualquer'], [3, '3+ ★'], [3.5, '3,5+ ★'], [4, '4+ ★'], [4.5, '4,5+ ★']].map(([v, r]) => el('option', { value: v, selected: estado.publicoMin === v, text: r })))),
         el('input', { type: 'search', placeholder: 'Buscar livros…', 'aria-label': 'Buscar livros', value: estado.busca,
           oninput: e => { estado.busca = e.target.value; desenhar(); } })),
       grade);
