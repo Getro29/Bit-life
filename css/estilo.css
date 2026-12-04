@@ -277,6 +277,10 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primaria);
 .marca-dia.comemorativa { background: var(--tag-fundo); color: var(--tag); }
 .marca-dia.evento { background: var(--primaria); color: var(--primaria-texto); }
 .marca-dia.prazo { background: var(--info-fundo); color: var(--info); }
+.marca-dia.fin-entrada { background: var(--sucesso-fundo, var(--superficie-2)); color: var(--sucesso, var(--texto)); border-left: 3px solid var(--sucesso, currentColor); }
+.marca-dia.fin-saida { background: var(--perigo-fundo); color: var(--perigo); border-left: 3px solid var(--perigo); }
+.marca-dia.fin-poupanca { background: var(--info-fundo); color: var(--info); border-left: 3px solid var(--info); }
+.marca-dia.previsto { border-left-style: dashed; opacity: .85; }
 .painel-dia { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .painel-dia header { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .painel-dia h2 { font-size: 1.05rem; }

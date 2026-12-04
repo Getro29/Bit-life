@@ -44,12 +44,13 @@ App.catalogo = (() => {
         autor: (v.authors || []).join(', ') || null, ano: ano(v.publishedDate), paginas: v.pageCount || null,
         isbn, capa: img ? https(img).replace('&edge=curl', '') : null,
         sinopse: resumir(v.description), generos: v.categories || [], link: https(v.infoLink),
+        nota_publica: v.averageRating ? Number(v.averageRating) : null, avaliacoes: v.ratingsCount || null,
       };
     });
   }
 
   async function openLibrary(q) {
-    const campos = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median,isbn,subject';
+    const campos = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median,isbn,subject,ratings_average,ratings_count';
     const j = await pegarJSON(`https://openlibrary.org/search.json?limit=10&fields=${campos}&q=` + encodeURIComponent(q));
     return (j.docs || []).map(d => ({
       fonte: 'Open Library', titulo: d.title, autor: (d.author_name || []).join(', ') || null,
@@ -57,6 +58,7 @@ App.catalogo = (() => {
       isbn: (d.isbn || [])[0] || null,
       capa: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : null,
       sinopse: null, generos: (d.subject || []).slice(0, 3), link: d.key ? 'https://openlibrary.org' + d.key : null,
+      nota_publica: d.ratings_average ? Math.round(d.ratings_average * 100) / 100 : null, avaliacoes: d.ratings_count || null,
     }));
   }
 
@@ -443,6 +445,7 @@ App.catalogo = (() => {
           titulo: l.Title, autor: l.Author || null,
           status: prateleira[exclusiva] || 'quero-ler',
           nota: Number(l['My Rating']) || null,
+          nota_publica: Number(l['Average Rating']) || null,
           paginas: Number(l['Number of Pages']) || null,
           ano: Number(l['Original Publication Year']) || Number(l['Year Published']) || null,
           inicio: null, fim: data(l['Date Read']),
@@ -491,7 +494,7 @@ App.catalogo = (() => {
     return importarItens(itens, {
       pasta: 'Livros', existentes, criarMeta,
       chaves: m => [m.goodreads_id ? 'gr:' + m.goodreads_id : null, App.slug(m.titulo) + '|' + App.slug(m.autor)].filter(Boolean),
-      mapa: ['autor', 'nota', 'paginas', 'ano', 'fim', 'isbn', 'goodreads_id', 'capa', 'tags'], statusFinal: 'lido',
+      mapa: ['autor', 'nota', 'nota_publica', 'paginas', 'ano', 'fim', 'isbn', 'goodreads_id', 'capa', 'tags'], statusFinal: 'lido',
     });
   }
 
@@ -509,12 +512,13 @@ App.catalogo = (() => {
   }
 
   // Ordem das estantes (Leitura e Entretenimento): data, nota ou A–Z.
-  const ORDENS = { data: 'Data', nota: 'Nota', alfabetica: 'A–Z' };
+  const ORDENS = { data: 'Data', nota: 'Minha nota', publico: 'Nota do público', alfabetica: 'A–Z' };
   function ordenar(docs, modo, titulo) {
     const nome = (a, b) => titulo(a).localeCompare(titulo(b), 'pt-BR');
     const data = d => String(d.meta.fim || d.meta.inicio || '');
     const cmp = {
       nota: (a, b) => (Number(b.meta.nota) || 0) - (Number(a.meta.nota) || 0) || nome(a, b),
+      publico: (a, b) => (Number(b.meta.nota_publica) || 0) - (Number(a.meta.nota_publica) || 0) || nome(a, b),
       alfabetica: nome,
       data: (a, b) => data(b).localeCompare(data(a)) || nome(a, b),
     }[modo] || nome;

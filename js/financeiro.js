@@ -18,6 +18,10 @@ App.financeiro = (() => {
     poupanca: ['Reserva de emergência', 'Tesouro Selic', 'Tesouro Prefixado', 'Tesouro IPCA+', 'CDB', 'LCI / LCA', 'Poupança',
       'Ações', 'Fundos imobiliários (FIIs)', 'Fundos', 'Previdência', 'Criptomoedas', 'Objetivo (viagem, carro…)', 'Outros'],
   };
+  // Investimento fora do mercado financeiro (cartas Pokémon, colecionáveis, arte…): o usuário escreve o nome,
+  // que vira a categoria. Na aba Investimentos aparecem à parte, como "Colecionáveis e outros".
+  const OUTRO = 'Outro (escrever o nome)';
+  const ehAlternativo = i => i.tipo === 'poupanca' && !CATEGORIAS.poupanca.includes(i.categoria);
   const TIPOS = { saida: 'Saída (gasto)', entrada: 'Entrada (recebi)', poupanca: 'Poupança (guardei / investi)' };
   const PAGAMENTOS = { debito: 'Débito', credito: 'Cartão de crédito (a prazo)', carne: 'Carnê', pix: 'Pix / dinheiro' };
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -140,14 +144,19 @@ App.financeiro = (() => {
     const data = el('input', { type: 'date', value: i.data || App.hoje() });
     const lista = el('datalist', { id: 'cats-' + Math.random().toString(36).slice(2, 7) });
     const categoria = el('input', { type: 'text', value: i.categoria || '', list: lista.id, placeholder: 'ex.: Moradia' });
+    const nomeOutro = el('input', { type: 'text', value: '', placeholder: 'ex.: Cartas Pokémon, moedas antigas, tênis' });
+    const campoOutro = App.campo('Nome do investimento', nomeOutro);
+    const ajustarOutro = () => { campoOutro.hidden = !(tipo.value === 'poupanca' && categoria.value === OUTRO); };
+    categoria.addEventListener('input', ajustarOutro);
     const pagamento = el('select', {}, el('option', { value: '', text: '—' }),
       Object.entries(PAGAMENTOS).map(([v, r]) => el('option', { value: v, text: r, selected: i.pagamento === v })));
     const campoPagamento = App.campo('Forma de pagamento', pagamento, { voz: false });
     const ajustarTipo = () => {
       const usadas = todos().filter(x => x.tipo === tipo.value).map(x => x.categoria).filter(Boolean);
-      lista.replaceChildren(...[...new Set([...CATEGORIAS[tipo.value], ...usadas])].map(c => el('option', { value: c })));
+      lista.replaceChildren(...[...new Set([...CATEGORIAS[tipo.value], ...(tipo.value === 'poupanca' ? [OUTRO] : []), ...usadas])].map(c => el('option', { value: c })));
       categoria.placeholder = tipo.value === 'poupanca' ? 'ex.: Tesouro Selic' : tipo.value === 'entrada' ? 'ex.: Salário' : 'ex.: Moradia';
       campoPagamento.hidden = tipo.value !== 'saida';
+      ajustarOutro();
     };
     tipo.addEventListener('change', ajustarTipo); ajustarTipo();
     const previsto = el('input', { type: 'checkbox', id: 'fin-prev-' + lista.id, checked: i.situacao ? i.situacao === 'previsto' : false });
@@ -162,9 +171,11 @@ App.financeiro = (() => {
       if (!descricao.value.trim()) { descricao.focus(); App.toast('Escreva o que é o lançamento.', 'erro'); return; }
       if (!v) { valor.focus(); App.toast('Digite um valor maior que zero.', 'erro'); return; }
       if (!data.value) { data.focus(); return; }
+      const outro = tipo.value === 'poupanca' && categoria.value === OUTRO;
+      if (outro && !nomeOutro.value.trim()) { nomeOutro.focus(); App.toast('Escreva o nome do investimento (ex.: Cartas Pokémon).', 'erro'); return; }
       const vezes = Math.round(Number(repetir.value));
       if (!inicial && (!vezes || vezes < 1 || vezes > 120)) { repetir.focus(); App.toast('Repetir: escolha de 1 a 120 vezes.', 'erro'); return; }
-      const item = { data: data.value, tipo: tipo.value, descricao: descricao.value.trim(), categoria: categoria.value.trim() || 'Outros',
+      const item = { data: data.value, tipo: tipo.value, descricao: descricao.value.trim(), categoria: outro ? nomeOutro.value.trim() : categoria.value.trim() || 'Outros',
         valor: centavos(Math.abs(v)), situacao: previsto.checked ? 'previsto' : 'feito', pagamento: tipo.value === 'saida' ? pagamento.value : '' };
       if (!inicial) item.parcelar = parcelar.checked;
       await aoSalvar(item, vezes || 1);
@@ -177,6 +188,7 @@ App.financeiro = (() => {
         App.campo('Valor (R$)', valor, { voz: false }),
         App.campo('Data', data, { voz: false }),
         el('div', {}, App.campo('Categoria', categoria, { voz: false }), lista),
+        campoOutro,
         campoPagamento,
         inicial ? null : App.campo('Repetir (quantas vezes, 1 por mês)', repetir, { voz: false }),
         inicial ? null : opcaoParcelar,
@@ -439,6 +451,7 @@ App.financeiro = (() => {
     const ano = App.hoje().slice(0, 4);
     const destinos = agrupar(feitos, i => i.categoria || 'Outros');
     const recentes = feitos.slice().sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12);
+    const alternativos = agrupar(feitos.filter(ehAlternativo), i => i.categoria).sort((a, b) => b.valor - a.valor);
     return [
       el('section', { class: 'kpis', 'aria-label': 'Resumo dos investimentos' },
         numero('Total guardado', brl(soma(feitos)), 'destaque'),
@@ -455,6 +468,12 @@ App.financeiro = (() => {
           recentes.length ? el('ul', { class: 'lista-lancamentos' }, recentes.map(i => linhaItem(i, redesenhar)))
             : el('p', { class: 'vazio', text: 'Os lançamentos do tipo "Poupança" aparecem aqui.' }),
           previstos.length ? el('p', { class: 'dica', text: `Próximo aporte planejado: ${App.fmtData(previstos[0].data)} · ${brl(previstos[0].valor)}.` }) : null)),
+      el('section', { class: 'caixa', 'aria-labelledby': 'titulo-alternativos' },
+        el('h2', { id: 'titulo-alternativos', text: 'Colecionáveis e outros' }),
+        alternativos.length ? el('ul', { class: 'lista-simples' }, alternativos.map(a => el('li', {},
+          el('span', { text: `${a.nome} · ${a.itens.length} aporte(s)` }), el('strong', { text: brl(a.valor) }))))
+          : el('p', { class: 'vazio', text: 'Nada aqui ainda. Para investir em algo fora do banco (cartas Pokémon, colecionáveis, arte), lance como "Poupança" e escolha a categoria "Outro (escrever o nome)".' }),
+        el('p', { class: 'dica', text: 'Esses valores mostram quanto você colocou (preço de compra). Não têm rendimento automático: o simulador abaixo vale só para renda fixa.' })),
       simulador(),
     ];
   }
@@ -521,5 +540,7 @@ App.financeiro = (() => {
       ...(estado.aba === 'investimentos' ? investimentos(redesenhar) : estado.aba === 'desejos' ? App.desejos.secao() : caixa(redesenhar)));
   }
 
-  return { render, resumo, planejados, brl, doMes, totais };
+  // Lançamentos de um dia (o Calendário mostra pagamentos e recebimentos).
+  const doDia = iso => doMes(iso.slice(0, 7)).filter(i => i.data === iso);
+  return { render, resumo, planejados, brl, doMes, doDia, editar, totais };
 })();

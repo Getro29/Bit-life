@@ -80,6 +80,9 @@ App.calendario = (() => {
   }
   const eventosDoDia = iso => eventos().filter(e => ocorre(e, iso))
     .sort((a, b) => String(a.meta.hora || '99').localeCompare(String(b.meta.hora || '99')));
+  const financasDoDia = iso => (App.financeiro?.doDia ? App.financeiro.doDia(iso) : []);
+  const SINAL_FIN = { entrada: '+', saida: '−', poupanca: '→' };
+  const rotuloFin = i => `${SINAL_FIN[i.tipo]} ${App.financeiro.brl(i.valor)} ${i.descricao}`;
   const prazosDoDia = iso => App.tarefas.todas().filter(t => t.meta.status !== 'feita' && String(t.meta.prazo || '').slice(0, 10) === iso);
 
   // Próximos dias com algo marcado (usado pelo Início).
@@ -166,7 +169,8 @@ App.calendario = (() => {
     const evs = eventosDoDia(iso);
     const prazos = prazosDoDia(iso);
     const externos = App.agenda.doDia(iso);
-    const vazio = !datas.length && !evs.length && !prazos.length && !externos.length;
+    const fins = financasDoDia(iso);
+    const vazio = !datas.length && !evs.length && !prazos.length && !externos.length && !fins.length;
     return el('section', { class: 'painel-dia', 'aria-live': 'polite' },
       el('header', {},
         el('h2', { text: maiuscula(fmtLongo(iso)) }),
@@ -180,6 +184,10 @@ App.calendario = (() => {
         prazos.map(t => el('li', {},
           el('button', { type: 'button', class: 'link', text: t.meta.titulo || t.nome, onclick: () => App.tarefas.editar(t) }),
           el('span', { class: 'selo info', text: 'Prazo de tarefa' }))),
+        fins.map(i => el('li', {},
+          el('button', { type: 'button', class: 'link', text: rotuloFin(i), onclick: () => App.financeiro.editar(i) }),
+          el('span', { class: 'selo ' + (i.tipo === 'entrada' ? 'sucesso' : i.tipo === 'saida' ? 'perigo' : 'info'),
+            text: (i.tipo === 'entrada' ? 'Recebimento' : i.tipo === 'saida' ? 'Pagamento' : 'Aporte') + (i.situacao === 'previsto' ? ' planejado' : '') }))),
         externos.map(a => el('li', {},
           el('span', { text: a.titulo }),
           el('span', { class: 'dica', text: [a.hora || 'Dia inteiro', a.agenda].join(' · ') })))));
@@ -200,6 +208,7 @@ App.calendario = (() => {
         const evs = eventosDoDia(iso);
         const prazos = prazosDoDia(iso);
         const externos = App.agenda.doDia(iso);
+        const fins = financasDoDia(iso);
         const feriado = datas.find(x => x.tipo === 'feriado');
         const marcas = [
           ...datas.map(x => el('span', { class: 'marca-dia ' + x.tipo, text: x.nome })),
@@ -208,8 +217,10 @@ App.calendario = (() => {
           prazos.length ? el('span', { class: 'marca-dia prazo', text: prazos.length === 1 ? 'Prazo: ' + (prazos[0].meta.titulo || prazos[0].nome) : `${prazos.length} prazos` }) : null,
           ...externos.slice(0, 2).map(a => el('span', { class: 'marca-dia ' + a.categoria, text: (a.hora ? a.hora + ' ' : '') + a.titulo.replace(/^(Futebol · |Previsão: )/, '') })),
           externos.length > 2 ? el('span', { class: 'marca-dia mais', text: `+${externos.length - 2}` }) : null,
+          ...fins.slice(0, 2).map(i => el('span', { class: 'marca-dia fin-' + i.tipo + (i.situacao === 'previsto' ? ' previsto' : ''), text: rotuloFin(i) })),
+          fins.length > 2 ? el('span', { class: 'marca-dia mais', text: `+${fins.length - 2}` }) : null,
         ];
-        const partes = [fmtLongo(iso), ...datas.map(x => x.nome), evs.length ? `${evs.length} evento(s)` : '', prazos.length ? `${prazos.length} prazo(s)` : '', externos.length ? `${externos.length} jogo(s) ou aviso(s)` : ''].filter(Boolean);
+        const partes = [fmtLongo(iso), ...datas.map(x => x.nome), evs.length ? `${evs.length} evento(s)` : '', prazos.length ? `${prazos.length} prazo(s)` : '', externos.length ? `${externos.length} jogo(s) ou aviso(s)` : '', fins.length ? `${fins.length} lançamento(s) financeiro(s)` : ''].filter(Boolean);
         celulas.push(el('td', { class: [fora ? 'fora' : '', iso === hoje ? 'hoje' : '', feriado ? 'feriado' : '', iso === estado.dia ? 'selecionado' : ''].join(' ').trim() || null },
           el('button', {
             type: 'button', class: 'dia', 'data-dia': iso, 'aria-label': partes.join(', '),
@@ -274,6 +285,7 @@ App.calendario = (() => {
         el('span', { class: 'marca-dia feriado', text: 'Feriado' }), el('span', { class: 'marca-dia facultativo', text: 'Ponto facultativo' }),
         el('span', { class: 'marca-dia comemorativa', text: 'Comemorativa' }), el('span', { class: 'marca-dia evento', text: 'Seu evento' }),
         el('span', { class: 'marca-dia prazo', text: 'Prazo de tarefa' }),
+        el('span', { class: 'marca-dia fin-entrada', text: 'Recebimento' }), el('span', { class: 'marca-dia fin-saida', text: 'Pagamento' }),
         el('span', { class: 'marca-dia vestibular', text: 'Vestibular' })),
       el('div', { class: 'calendario' }, el('div', { class: 'rolagem-mes' }, grade(container)), painelDia(estado.dia)),
       App.agenda.secao(),
