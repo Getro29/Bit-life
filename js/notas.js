@@ -1,5 +1,5 @@
 'use strict';
-// Módulo Notas de Estudo: notas por matéria, editor Markdown com pré-visualização e revisão espaçada.
+// Módulo Notas (fica no Início): notas por matéria, editor Markdown com pré-visualização e revisão espaçada.
 App.notas = (() => {
   const { el } = App;
   const PASTA = 'Notas';
@@ -121,7 +121,7 @@ App.notas = (() => {
       conteudo);
   }
 
-  // embutido: desenhada dentro da aba Notas de Estudo (título vira h2).
+  // embutido: desenhada dentro do Início (título vira h2).
   function render(container, opcoes = {}) {
     const filtradas = () => {
       const q = estado.busca.trim().toLowerCase();
@@ -155,7 +155,7 @@ App.notas = (() => {
 
     container.replaceChildren(
       el('header', { class: 'cabecalho-tela' },
-        el(opcoes.embutido ? 'h2' : 'h1', { text: 'Notas de estudo' }),
+        el(opcoes.embutido ? 'h2' : 'h1', { text: 'Notas' }),
         el('button', { type: 'button', text: '+ Nova nota', onclick: () => editar(null) })),
       rev ? el('p', { class: 'aviso suave', text: `${rev} nota(s) para revisar hoje.` }) : '',
       chips,

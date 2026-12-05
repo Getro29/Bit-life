@@ -83,7 +83,7 @@ js/
   timebox.js          # componente de timeboxing (blocos de 30 min), usado em Tarefas e Estudo
   entrada.js          # captura rápida (Entrada/) — exibida dentro da página Tarefas
   tarefas.js          # página Tarefas: Entrada + tarefas + timeboxing do dia
-  notas.js            # Notas de estudo (aba #/estudo/notas; #/notas redireciona)
+  notas.js            # Notas (seção no fim do Início; #/notas e #/estudo/notas levam ao Início)
   cadernos.js         # Cadernos de estudo (aba #/estudo/cadernos): temas, texto, vídeos, imagens
   compartilhar.js     # link de compartilhar (#/ver?d=…): livro lendo/lido, filme/série visto, nível ≥ 2
   selos.js            # catálogo de selos, página #/perfil/selos e escolha dos selos em destaque do Perfil

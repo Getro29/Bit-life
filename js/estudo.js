@@ -255,8 +255,8 @@ App.estudo = (() => {
         : el('p', { class: 'vazio', text: 'Nenhum simulado registrado. Adicione o primeiro: é só informar o total de questões e os acertos.' }));
   }
 
-  // Abas com endereço próprio (#/estudo/notas, #/estudo/cadernos…), para voltar e favoritar.
-  const ABAS = { hoje: 'Hoje', notas: 'Notas', cadernos: 'Cadernos', simulados: 'Simulados' };
+  // Abas com endereço próprio (#/estudo/cadernos, #/estudo/simulados), para voltar e favoritar.
+  const ABAS = { hoje: 'Hoje', cadernos: 'Cadernos', simulados: 'Simulados' };
   function render(container) {
     const daUrl = location.hash.replace(/^#\/?/, '').split(/[/?]/)[1];
     estado.aba = ABAS[daUrl] ? daUrl : 'hoje';
@@ -269,8 +269,7 @@ App.estudo = (() => {
       area);
     if (estado.aba === 'hoje') {
       area.append(el('div', { class: 'estudo-hoje' }, painelTemporizador(redesenhar), checklist()), App.timebox.componente('estudo'));
-    } else if (estado.aba === 'notas') App.notas.render(area, { embutido: true });
-    else if (estado.aba === 'cadernos') App.cadernos.render(area);
+    } else if (estado.aba === 'cadernos') App.cadernos.render(area);
     else area.append(abaSimulados());
   }
 

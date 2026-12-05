@@ -117,7 +117,8 @@ const hojeAs = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return 
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByRole('button', { name: /Derivadas/ }).click();
   await page.locator('.nota h2', { hasText: 'Derivadas' }).waitFor();
-  if (!page.url().endsWith('#/estudo/notas')) throw new Error('#/notas deveria levar à aba Notas de Estudo: ' + page.url());
+  if (!page.url().endsWith('#/inicio')) throw new Error('#/notas deveria levar ao Início: ' + page.url());
+  await page.goto(URL + '#/estudo');
 
   // cadernos (aba de Estudo): criar, escrever, anexar vídeo e imagem
   await page.getByRole('link', { name: 'Cadernos' }).click();
@@ -477,7 +478,7 @@ const hojeAs = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return 
   await ruim.close();
 
   // Nenhuma página pode mostrar "null" ou "undefined" soltos na tela.
-  for (const rota of ['inicio', 'tarefas', 'calendario', 'estudo', 'habitos', 'dieta', 'financas', 'leitura', 'entretenimento', 'arte', 'desafios', 'perfil', 'estudo/notas', 'estudo/cadernos', 'estudo/simulados']) {
+  for (const rota of ['inicio', 'tarefas', 'calendario', 'estudo', 'habitos', 'dieta', 'financas', 'leitura', 'entretenimento', 'arte', 'desafios', 'perfil', 'estudo/cadernos', 'estudo/simulados']) {
     await page.goto(URL + '#/' + rota);
     await page.waitForTimeout(150);
     const ruins = await page.evaluate(() => {

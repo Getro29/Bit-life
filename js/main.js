@@ -24,7 +24,7 @@
   const nav = document.getElementById('nav');
   const infoPasta = document.getElementById('info-pasta');
 
-  // "#/estudo/notas" → estudo; "#/ver?d=..." → ver; "#/desafio?d=..." → desafio. O resto do endereço fica para a própria página.
+  // "#/estudo/cadernos" → estudo; "#/ver?d=..." → ver; "#/desafio?d=..." → desafio. O resto do endereço fica para a própria página.
   const rotaAtual = () => { const h = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; const r = APELIDOS[h] || h; return ROTAS[r] ? r : 'inicio'; };
 
   function desenharNav() {
@@ -37,7 +37,8 @@
   let rotaDesenhada = null;
   function renderizar() {
     // Endereços antigos de páginas que viraram abas.
-    const VIROU_ABA = { notas: '#/estudo/notas' };
+    const VIROU_ABA = { notas: '#/inicio' }; // Notas agora fica no fim do Início
+    if (location.hash.startsWith('#/estudo/notas')) { location.replace('#/inicio'); return; }
     const bruto = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
     if (VIROU_ABA[bruto]) { location.replace(VIROU_ABA[bruto]); return; }
     desenharNav();

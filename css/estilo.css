@@ -1038,3 +1038,6 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
   .nicho, .nicho:hover, a.briefing-item:hover { transform: none; }
   .galeria-img { transition: opacity .2s; transform: none; }
 }
+
+/* Notas no fim do Início */
+.inicio-notas { margin-top: 28px; }

@@ -232,6 +232,7 @@ App.painel = (() => {
     const fin = App.financeiro.resumo();
     const brl = App.financeiro.brl;
     const areaNivel = el('div', {}, App.gamificacao.cartao());
+    const areaNotas = el('section', { class: 'inicio-notas', id: 'notas', 'aria-label': 'Notas' });
 
     container.replaceChildren(
       el('header', { class: 'inicio-topo' },
@@ -261,7 +262,9 @@ App.painel = (() => {
           el('p', { class: 'dica', text: `Este mês: +${brl(fin.entradas)} · −${brl(fin.saidas)}` }),
           fin.proximos.length ? el('ul', { class: 'lista-simples' }, fin.proximos.slice(0, 3).map(i => el('li', {},
             el('span', { text: i.descricao }), el('span', { class: 'selo ' + (i.data < App.hoje() ? 'perigo' : 'info'), text: `${brl(i.valor)} · ${quando(i.data)}` })))) : null)
-          : el('p', { class: 'vazio', text: 'Comece anotando o que entra e sai na página Finanças.' }), '', 'carteira')));
+          : el('p', { class: 'vazio', text: 'Comece anotando o que entra e sai na página Finanças.' }), '', 'carteira')),
+      areaNotas);
+    App.notas.render(areaNotas, { embutido: true });
     // Entrada em cascata dos nichos.
     container.querySelectorAll('.inicio-perfil > *, .briefing, .grade-painel > .nicho').forEach((n, k) => { n.classList.add('entra'); n.style.setProperty('--d', k); });
   }
