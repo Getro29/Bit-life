@@ -8,11 +8,15 @@ App.desejos = (() => {
   const PASTA_IMG = `${PASTA}/imagens`;
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const CHAVE_ORDEM = 'bitlife.desejos.ordem';
-  const lerOrdem = () => { try { return localStorage.getItem(CHAVE_ORDEM) === 'asc' ? 'asc' : 'desc'; } catch { return 'desc'; } };
-  // Comprados sempre por último; dentro de cada grupo, pela data adicionada (desc = mais recentes primeiro).
+  const ORDENS = { desc: 'Mais recentes primeiro', asc: 'Mais antigos primeiro', 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
+  const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'desc'; } catch { return 'desc'; } };
+  const porData = (a, b) => String(a.meta.criado || '').localeCompare(String(b.meta.criado || ''));
+  const porPreco = (a, b) => (Number(a.meta.preco) || 0) - (Number(b.meta.preco) || 0);
+  // Comprados sempre por último; dentro de cada grupo, pela ordem escolhida (data adicionada ou preço).
   const todos = (ordem = lerOrdem()) => App.store.listar({ pasta: PASTA, tipo: 'desejo' })
     .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado)
-      || (ordem === 'asc' ? 1 : -1) * String(a.meta.criado || '').localeCompare(String(b.meta.criado || '')));
+      || (ordem === 'asc' ? porData(a, b) : ordem === 'desc' ? porData(b, a)
+        : (ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a)));
 
   function foto(meta) {
     const img = el('img', { alt: '', loading: 'lazy' });
@@ -107,12 +111,11 @@ App.desejos = (() => {
         el('div', {}, el('h2', { id: 'titulo-desejos', text: 'Lista de desejos' }),
           el('p', { class: 'dica', text: falta.length ? `${falta.length} item(ns) para comprar · total ${brl(total)}` : 'Coloque aqui o que você quer comprar.' })),
         el('div', { class: 'acoes' },
-          docs.length > 1 ? el('select', { 'aria-label': 'Ordenar por data adicionada', onchange: e => {
+          docs.length > 1 ? el('select', { 'aria-label': 'Ordenar lista de desejos', onchange: e => {
             try { localStorage.setItem(CHAVE_ORDEM, e.target.value); } catch {}
             lista.replaceChildren(...todos(e.target.value).map(cartao));
           } },
-            el('option', { value: 'desc', text: 'Mais recentes primeiro', selected: lerOrdem() === 'desc' }),
-            el('option', { value: 'asc', text: 'Mais antigos primeiro', selected: lerOrdem() === 'asc' })) : null,
+            Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, text: r, selected: v === lerOrdem() }))) : null,
           el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
       docs.length ? lista : el('p', { class: 'vazio', text: 'Nenhum item ainda.' }))];
   }
