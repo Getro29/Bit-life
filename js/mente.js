@@ -5,7 +5,8 @@
 // (preferência "gemini_chave"), nunca na pasta nem no repositório. A conversa vive só na memória.
 App.mente = (() => {
   const { el } = App;
-  const MODELOS = ['gemini-2.5-flash', 'gemini-flash-latest'];
+  // Em ordem: se um estiver lotado (503), sem cota (429) ou não existir (404), tenta o próximo.
+  const MODELOS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'];
   const URL_API = m => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
   const URL_CHAVE = 'https://aistudio.google.com/apikey';
   const MAX_HISTORICO = 14;
@@ -109,8 +110,10 @@ sentido, um comentário curto sobre o impacto no mês.`;
         const motivo = det.error?.message || '';
         const chaveRuim = /API_KEY|api key|API key|PERMISSION_DENIED|UNAUTHENTICATED/i.test(motivo + JSON.stringify(det.error?.details || ''))
           || r.status === 401 || r.status === 403;
-        const e = new Error(r.status === 429 ? 'limite' : chaveRuim ? 'chave' : 'outro');
-        e.status = r.status; e.motivo = motivo; throw e;
+        const e = new Error(r.status === 429 ? 'limite' : r.status >= 500 ? 'lotado' : chaveRuim ? 'chave' : 'outro');
+        e.status = r.status; e.motivo = motivo;
+        if (r.status === 429 || r.status >= 500) { ultimoErro = e; continue; }
+        throw e;
       }
       const j = await r.json();
       const texto = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
@@ -135,6 +138,7 @@ sentido, um comentário curto sobre o impacto no mês.`;
     chave: 'A chave da API não foi aceita. Confira se copiou inteira (botão "Trocar chave").',
     limite: 'O limite gratuito do Gemini acabou por agora. Espere um minuto (ou até amanhã) e tente de novo.',
     modelo: 'O modelo do Gemini não respondeu. Tente de novo mais tarde.',
+    lotado: 'Os servidores do Gemini estão lotados agora (tentei todos os modelos grátis). Espere um ou dois minutos e mande de novo.',
     rede: 'Não consegui falar com o Gemini. Confira a internet e tente de novo.',
   };
 
@@ -284,7 +288,7 @@ sentido, um comentário curto sobre o impacto no mês.`;
     } catch (e) {
       console.error(e);
       const base = e.message === 'outro' ? 'O Gemini recusou o pedido.' : MENSAGENS_ERRO[e.message] || MENSAGENS_ERRO.rede;
-      conversa.push({ papel: 'mente', texto: e.motivo ? `${base}\n\nMotivo (do Google, erro ${e.status}): ${e.motivo}` : base });
+      conversa.push({ papel: 'mente', texto: e.motivo && e.message === 'outro' ? `${base}\n\nMotivo (do Google, erro ${e.status}): ${e.motivo}` : base });
     } finally {
       pensando = false; App.emit('mente:mudou');
     }
