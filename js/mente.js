@@ -82,7 +82,7 @@ App.mente = (() => {
 - Hábitos: check-in diário (hábitos, sono, humor), grade do mês, estatísticas. Hábitos dão XP; métricas (ex.: Bíblia) só acompanham.
 - XP: dia com todos os hábitos = 100 XP; cada 500 XP (5 dias completos) sobe 1 nível. Selos vêm de livros, filmes, sequências, estudo e desafios; selos não dão XP.
 - Dieta: refeições com kcal e macros, água, peso, metas, receitas.
-- Finanças: abas Caixa (lançar entrada/saída/poupança, planejados, gráfico de categorias), Investimentos (aportes e simulador de renda fixa) e Lista de desejos.
+- Finanças: abas Caixa (lançar entrada/saída/poupança, planejados, gráfico de categorias), Investimentos (aportes; dá para registrar investimentos que já existem sem mexer no saldo) e Lista de desejos.
 - Leitura: estantes Lendo/Quero ler/Lidos, estrelas, resenha, capas automáticas, importação do Goodreads (CSV).
 - Filmes (Entretenimento): filmes, séries e animes, Assistindo/Quero ver/Vistos, importação do Letterboxd (CSV).
 - Arte: galeria de referências. Desafios: corrida de leitura/série ou lista de filmes com amigos por link, placar sem servidor.

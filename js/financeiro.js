@@ -2,7 +2,8 @@
 // Página Finanças: o que entra, sai e é guardado, os gastos planejados por data e a aba Investimentos.
 //   Financeiro/AAAA-MM.md   um mês; totais no frontmatter, lançamentos numa tabela no corpo.
 // Tipo: "entrada", "saida" ou "poupanca" (dinheiro guardado/investido; sai do caixa e vai para Investimentos).
-// Situação "feito" = já aconteceu (conta no saldo); "previsto" = planejado para a data.
+// Situação "feito" = já aconteceu (conta no saldo); "previsto" = planejado para a data;
+// "existente" = investimento que já existia (aparece em Investimentos, não mexe no saldo).
 // Pagamento (só para saídas): débito, cartão de crédito (a prazo), carnê ou Pix/dinheiro.
 App.financeiro = (() => {
   const { el } = App;
@@ -47,7 +48,7 @@ App.financeiro = (() => {
   }
   const semAcento = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const normalizarTipo = t => { const s = semAcento(t); return /^entr/.test(s) ? 'entrada' : /^poup|^invest|^guard/.test(s) ? 'poupanca' : 'saida'; };
-  const normalizarSituacao = s => (/^prev|^plan/i.test(String(s)) ? 'previsto' : 'feito');
+  const normalizarSituacao = s => (/^prev|^plan/i.test(String(s)) ? 'previsto' : /^exist/i.test(String(s)) ? 'existente' : 'feito');
   const normalizarPagamento = p => { const s = semAcento(p); return /^deb/.test(s) ? 'debito' : /^cred|^cart|prazo/.test(s) ? 'credito' : /^carn/.test(s) ? 'carne' : /^pix|^dinh/.test(s) ? 'pix' : ''; };
 
   // ---- arquivo do mês ----
@@ -156,8 +157,11 @@ App.financeiro = (() => {
       lista.replaceChildren(...[...new Set([...CATEGORIAS[tipo.value], ...(tipo.value === 'poupanca' ? [OUTRO] : []), ...usadas])].map(c => el('option', { value: c })));
       categoria.placeholder = tipo.value === 'poupanca' ? 'ex.: Tesouro Selic' : tipo.value === 'entrada' ? 'ex.: Salário' : 'ex.: Moradia';
       campoPagamento.hidden = tipo.value !== 'saida';
+      opcaoExistente.hidden = tipo.value !== 'poupanca';
       ajustarOutro();
     };
+    const existente = el('input', { type: 'checkbox', id: 'fin-exist-' + lista.id, checked: i.situacao === 'existente' });
+    const opcaoExistente = el('div', { class: 'opcao largo' }, existente, el('label', { for: existente.id, text: 'Investimento que já existe (só registrar, não mexe no saldo)' }));
     tipo.addEventListener('change', ajustarTipo); ajustarTipo();
     const previsto = el('input', { type: 'checkbox', id: 'fin-prev-' + lista.id, checked: i.situacao ? i.situacao === 'previsto' : false });
     data.addEventListener('change', () => { if (!inicial) previsto.checked = data.value > App.hoje(); });
@@ -176,7 +180,7 @@ App.financeiro = (() => {
       const vezes = Math.round(Number(repetir.value));
       if (!inicial && (!vezes || vezes < 1 || vezes > 120)) { repetir.focus(); App.toast('Repetir: escolha de 1 a 120 vezes.', 'erro'); return; }
       const item = { data: data.value, tipo: tipo.value, descricao: descricao.value.trim(), categoria: outro ? nomeOutro.value.trim() : categoria.value.trim() || 'Outros',
-        valor: centavos(Math.abs(v)), situacao: previsto.checked ? 'previsto' : 'feito', pagamento: tipo.value === 'saida' ? pagamento.value : '' };
+        valor: centavos(Math.abs(v)), situacao: tipo.value === 'poupanca' && existente.checked ? 'existente' : previsto.checked ? 'previsto' : 'feito', pagamento: tipo.value === 'saida' ? pagamento.value : '' };
       if (!inicial) item.parcelar = parcelar.checked;
       await aoSalvar(item, vezes || 1);
     };
@@ -190,6 +194,7 @@ App.financeiro = (() => {
         el('div', {}, App.campo('Categoria', categoria, { voz: false }), lista),
         campoOutro,
         campoPagamento,
+        opcaoExistente,
         inicial ? null : App.campo('Repetir (quantas vezes, 1 por mês)', repetir, { voz: false }),
         inicial ? null : opcaoParcelar,
         el('div', { class: 'opcao largo' }, previsto, el('label', { for: previsto.id, text: 'Ainda vai acontecer (planejado para essa data)' }))),
@@ -222,7 +227,7 @@ App.financeiro = (() => {
         el('button', { type: 'button', class: 'link', text: item.descricao, onclick: () => editar(item) }),
         el('span', { class: 'selos' },
           el('span', { class: 'selo', text: item.categoria }),
-          item.tipo === 'poupanca' ? el('span', { class: 'selo sucesso', text: 'guardado' }) : null,
+          item.tipo === 'poupanca' ? el('span', { class: 'selo sucesso', text: item.situacao === 'existente' ? 'já existente' : 'guardado' }) : null,
           item.pagamento ? el('span', { class: 'selo pagamento', text: PAGAMENTOS[item.pagamento] }) : null,
           item.situacao === 'previsto' ? el('span', { class: 'selo ' + (atrasado ? 'perigo' : 'info'), text: atrasado ? 'atrasado' : n === 0 ? 'planejado · hoje' : 'planejado' }) : null)),
       el('strong', { class: 'lancamento-valor', text: SINAL[item.tipo] + brl(item.valor) }),
@@ -312,7 +317,7 @@ App.financeiro = (() => {
   }
 
   function paraOndeFoi(itens, redesenhar) {
-    const gastos = itens.filter(i => i.tipo === 'saida' || i.tipo === 'poupanca');
+    const gastos = itens.filter(i => (i.tipo === 'saida' || i.tipo === 'poupanca') && i.situacao !== 'existente');
     const chave = estado.grafico === 'pagamento'
       ? i => (i.tipo === 'poupanca' ? 'Guardado (poupança)' : PAGAMENTOS[i.pagamento] || 'Sem forma de pagamento')
       : i => (i.tipo === 'poupanca' ? 'Guardado (poupança)' : i.categoria || 'Outros');
@@ -325,128 +330,9 @@ App.financeiro = (() => {
   }
 
   // ---- aba Investimentos ----
-  // Simulador: juros compostos mês a mês com aporte mensal, IR regressivo, custódia do Tesouro (0,20% a.a.).
-  const ATIVOS = {
-    selic: { nome: 'Tesouro Selic', ir: true, custodia: 'selic' },
-    prefixado: { nome: 'Tesouro Prefixado', ir: true, custodia: true },
-    ipca: { nome: 'Tesouro IPCA+', ir: true, custodia: true },
-    cdb: { nome: 'CDB', ir: true },
-    lci: { nome: 'LCI / LCA (isento de IR)', ir: false },
-    poupanca: { nome: 'Poupança (isenta de IR)', ir: false },
-  };
-  function taxaAnual(ativo, t) {
-    switch (ativo) {
-      case 'selic': return t.selic / 100;
-      case 'prefixado': return t.prefixado / 100;
-      case 'ipca': return (1 + t.ipca / 100) * (1 + t.real / 100) - 1;
-      case 'cdb': case 'lci': return ((t.selic - 0.1) / 100) * (t.pctCdi / 100);
-      case 'poupanca': return t.selic > 8.5 ? Math.pow(1.005, 12) - 1 : (0.7 * t.selic) / 100;
-      default: return 0;
-    }
-  }
-  const aliquotaIR = dias => (dias <= 180 ? 0.225 : dias <= 360 ? 0.2 : dias <= 720 ? 0.175 : 0.15);
-  function simular(ativo, { inicial, mensal, meses: n }, t) {
-    const info = ATIVOS[ativo];
-    const im = Math.pow(1 + taxaAnual(ativo, t), 1 / 12) - 1;
-    const cm = Math.pow(1.002, 1 / 12) - 1;
-    let saldo = inicial; let investido = inicial; let custodia = 0;
-    const serie = [{ mes: 0, saldo, investido }];
-    for (let m = 1; m <= n; m++) {
-      saldo *= 1 + im;
-      if (info.custodia) {
-        const base = info.custodia === 'selic' ? Math.max(0, saldo - 10000) : saldo; // Tesouro Selic: isento até R$ 10 mil
-        const c = base * cm; custodia += c; saldo -= c;
-      }
-      if (m < n) { saldo += mensal; investido += mensal; } // aporte no fim de cada mês, menos no último
-      serie.push({ mes: m, saldo, investido });
-    }
-    const rendimento = Math.max(0, saldo - investido);
-    const ir = info.ir ? rendimento * aliquotaIR(n * 30) : 0;
-    return { bruto: centavos(saldo), investido: centavos(investido), ir: centavos(ir), custodia: centavos(custodia),
-      liquido: centavos(saldo - ir), ganho: centavos(saldo - ir - investido), taxa: taxaAnual(ativo, t), serie };
-  }
-
-  const sim = { ativo: 'selic', inicial: '1.000,00', mensal: '200,00', meses: 24, selic: 14.75, prefixado: 13.5, ipca: 4.5, real: 7.5, pctCdi: 100 };
-
-  function graficoEvolucao(serie) {
-    const NS = 'http://www.w3.org/2000/svg';
-    const no = (tag, at = {}, ...filhos) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) n.setAttribute(k, v); n.append(...filhos); return n; };
-    const W = 520; const H = 180; const P = 8;
-    const max = Math.max(...serie.map(s => s.saldo), 1); const n = Math.max(1, serie.length - 1);
-    const x = i => P + (i / n) * (W - 2 * P); const y = v => H - P - (v / max) * (H - 2 * P);
-    const linha = k => serie.map((s, i) => `${i ? 'L' : 'M'} ${x(i).toFixed(1)} ${y(s[k]).toFixed(1)}`).join(' ');
-    const svg = no('svg', { viewBox: `0 0 ${W} ${H}`, class: 'evolucao', role: 'img', 'aria-label': `Evolução: de ${brl(serie[0].saldo)} para ${brl(serie[serie.length - 1].saldo)} em ${n} meses` },
-      no('path', { d: linha('investido'), class: 'evolucao-investido' }),
-      no('path', { d: linha('saldo'), class: 'grafico-linha' }));
-    const marca = no('circle', { r: 4, class: 'grafico-ponto', visibility: 'hidden' });
-    const dica = el('p', { class: 'dica', text: 'Passe o mouse no gráfico para ver mês a mês. Linha cheia: saldo bruto · tracejada: quanto você colocou.' });
-    svg.append(marca);
-    svg.addEventListener('mousemove', e => {
-      const r = svg.getBoundingClientRect(); const i = Math.round((((e.clientX - r.left) / r.width) * W - P) / (W - 2 * P) * n);
-      const s = serie[Math.max(0, Math.min(n, i))];
-      marca.setAttribute('cx', x(s.mes)); marca.setAttribute('cy', y(s.saldo)); marca.setAttribute('visibility', 'visible');
-      dica.textContent = `Mês ${s.mes}: saldo ${brl(s.saldo)} · investido ${brl(s.investido)} · rendeu ${brl(s.saldo - s.investido)}`;
-    });
-    return el('div', {}, svg, dica);
-  }
-
-  function simulador() {
-    const area = el('div', {});
-    const num = (k, at = {}) => el('input', { type: 'number', step: 'any', value: sim[k], inputmode: 'decimal', ...at, oninput: e => { sim[k] = Number(e.target.value) || 0; calcular(); } });
-    const din = k => el('input', { type: 'text', inputmode: 'decimal', value: sim[k], oninput: e => { sim[k] = e.target.value; calcular(); } });
-    const ativo = el('select', { onchange: e => { sim.ativo = e.target.value; mostrarTaxas(); calcular(); } },
-      Object.entries(ATIVOS).map(([v, a]) => el('option', { value: v, text: a.nome, selected: sim.ativo === v })));
-    const campos = {
-      selic: App.campo('Selic / CDI (% ao ano)', num('selic')),
-      prefixado: App.campo('Taxa prefixada (% ao ano)', num('prefixado')),
-      ipca: App.campo('IPCA esperado (% ao ano)', num('ipca')),
-      real: App.campo('Juro real do IPCA+ (% ao ano)', num('real')),
-      pctCdi: App.campo('Rende quanto % do CDI', num('pctCdi')),
-    };
-    const usa = { selic: ['selic'], prefixado: ['prefixado'], ipca: ['ipca', 'real'], cdb: ['selic', 'pctCdi'], lci: ['selic', 'pctCdi'], poupanca: ['selic'] };
-    const mostrarTaxas = () => { for (const [k, c] of Object.entries(campos)) c.hidden = !usa[sim.ativo].includes(k); };
-    mostrarTaxas();
-
-    function calcular() {
-      const p = { inicial: Math.max(0, valorDeTexto(sim.inicial) || 0), mensal: Math.max(0, valorDeTexto(sim.mensal) || 0), meses: Math.max(1, Math.min(600, Math.round(sim.meses) || 1)) };
-      const r = simular(sim.ativo, p, sim);
-      const comparacao = Object.keys(ATIVOS).map(k => ({ k, ...simular(k, p, sim) })).sort((a, b) => b.liquido - a.liquido);
-      const pct = x => `${(x * 100).toFixed(2).replace('.', ',')}%`;
-      area.replaceChildren(
-        el('section', { class: 'kpis', 'aria-label': 'Resultado da simulação' },
-          numero('Você coloca', brl(r.investido)),
-          numero('Valor bruto no fim', brl(r.bruto)),
-          numero('Imposto de renda', brl(r.ir), r.ir ? 'negativo' : ''),
-          r.custodia ? numero('Taxa de custódia (B3)', brl(r.custodia), 'negativo') : null,
-          numero('Você recebe (líquido)', brl(r.liquido), 'destaque'),
-          numero('Ganho líquido', `${brl(r.ganho)} (${r.investido ? pct(r.ganho / r.investido) : '0%'})`, 'positivo')),
-        el('p', { class: 'dica', text: `Taxa usada: ${pct(r.taxa)} ao ano. ${ATIVOS[sim.ativo].ir ? `IR de ${pct(aliquotaIR(p.meses * 30))} sobre o rendimento (tabela regressiva pelo prazo).` : 'Sem imposto de renda.'}` }),
-        graficoEvolucao(r.serie),
-        el('h3', { text: 'Comparando com os mesmos valores' }),
-        el('div', { class: 'rolagem-mes' }, el('table', { class: 'tabela-comparacao' },
-          el('thead', {}, el('tr', {}, ['Investimento', 'Taxa a.a.', 'Líquido no fim', 'Ganho líquido'].map(t => el('th', { scope: 'col', text: t })))),
-          el('tbody', {}, comparacao.map(c => el('tr', { class: c.k === sim.ativo ? 'atual' : null },
-            el('th', { scope: 'row', text: ATIVOS[c.k].nome }),
-            el('td', { text: pct(c.taxa) }),
-            el('td', { text: brl(c.liquido) }),
-            el('td', { text: brl(c.ganho) })))))));
-    }
-    calcular();
-    return el('section', { class: 'caixa', 'aria-labelledby': 'titulo-simulador' },
-      el('h2', { id: 'titulo-simulador', text: 'Simulador de rentabilidade' }),
-      el('div', { class: 'grade-form' },
-        App.campo('Investimento', ativo, { voz: false }),
-        App.campo('Valor inicial (R$)', din('inicial')),
-        App.campo('Aporte por mês (R$)', din('mensal')),
-        App.campo('Prazo (meses)', num('meses', { step: 1, min: 1, max: 600 })),
-        Object.values(campos)),
-      el('p', { class: 'dica', text: 'As taxas vêm preenchidas como exemplo: ajuste para as do dia (site do Tesouro Direto ou do seu banco). É uma estimativa: não considera a TR da poupança nem mudanças das taxas no caminho.' }),
-      area);
-  }
-
   function investimentos(redesenhar) {
     const aportes = todos().filter(i => i.tipo === 'poupanca');
-    const feitos = aportes.filter(i => i.situacao === 'feito');
+    const feitos = aportes.filter(i => i.situacao !== 'previsto');
     const previstos = aportes.filter(i => i.situacao === 'previsto').sort((a, b) => a.data.localeCompare(b.data));
     const ano = App.hoje().slice(0, 4);
     const destinos = agrupar(feitos, i => i.categoria || 'Outros');
@@ -473,8 +359,7 @@ App.financeiro = (() => {
         alternativos.length ? el('ul', { class: 'lista-simples' }, alternativos.map(a => el('li', {},
           el('span', { text: `${a.nome} · ${a.itens.length} aporte(s)` }), el('strong', { text: brl(a.valor) }))))
           : el('p', { class: 'vazio', text: 'Nada aqui ainda. Para investir em algo fora do banco (cartas Pokémon, colecionáveis, arte), lance como "Poupança" e escolha a categoria "Outro (escrever o nome)".' }),
-        el('p', { class: 'dica', text: 'Esses valores mostram quanto você colocou (preço de compra). Não têm rendimento automático: o simulador abaixo vale só para renda fixa.' })),
-      simulador(),
+        el('p', { class: 'dica', text: 'Esses valores mostram quanto você colocou (preço de compra). Não têm rendimento automático.' })),
     ];
   }
 
