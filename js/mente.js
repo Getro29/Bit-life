@@ -138,7 +138,7 @@ sentido, um comentário curto sobre o impacto no mês.`;
     chave: 'A chave da API não foi aceita. Confira se copiou inteira (botão "Trocar chave").',
     limite: 'O limite gratuito do Gemini acabou por agora. Espere um minuto (ou até amanhã) e tente de novo.',
     modelo: 'O modelo do Gemini não respondeu. Tente de novo mais tarde.',
-    lotado: 'Os servidores do Gemini estão lotados agora (tentei todos os modelos grátis). Espere um ou dois minutos e mande de novo.',
+    lotado: 'A Mente está dormindo agora. Volte em alguns minutos que ela acorda e responde.',
     rede: 'Não consegui falar com o Gemini. Confira a internet e tente de novo.',
   };
 
