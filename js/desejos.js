@@ -7,8 +7,12 @@ App.desejos = (() => {
   const PASTA = 'Financeiro/Desejos';
   const PASTA_IMG = `${PASTA}/imagens`;
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const todos = () => App.store.listar({ pasta: PASTA, tipo: 'desejo' })
-    .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado) || String(b.meta.criado || '').localeCompare(String(a.meta.criado || '')));
+  const CHAVE_ORDEM = 'bitlife.desejos.ordem';
+  const lerOrdem = () => { try { return localStorage.getItem(CHAVE_ORDEM) === 'asc' ? 'asc' : 'desc'; } catch { return 'desc'; } };
+  // Comprados sempre por último; dentro de cada grupo, pela data adicionada (desc = mais recentes primeiro).
+  const todos = (ordem = lerOrdem()) => App.store.listar({ pasta: PASTA, tipo: 'desejo' })
+    .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado)
+      || (ordem === 'asc' ? 1 : -1) * String(a.meta.criado || '').localeCompare(String(b.meta.criado || '')));
 
   function foto(meta) {
     const img = el('img', { alt: '', loading: 'lazy' });
@@ -97,12 +101,20 @@ App.desejos = (() => {
     const docs = todos();
     const falta = docs.filter(d => !d.meta.comprado);
     const total = falta.reduce((s, d) => s + (Number(d.meta.preco) || 0), 0);
+    const lista = el('ul', { class: 'lista-desejos' }, docs.map(cartao));
     return [el('section', { class: 'caixa', 'aria-labelledby': 'titulo-desejos' },
       el('div', { class: 'caixa-cabecalho' },
         el('div', {}, el('h2', { id: 'titulo-desejos', text: 'Lista de desejos' }),
           el('p', { class: 'dica', text: falta.length ? `${falta.length} item(ns) para comprar · total ${brl(total)}` : 'Coloque aqui o que você quer comprar.' })),
-        el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item')),
-      docs.length ? el('ul', { class: 'lista-desejos' }, docs.map(cartao)) : el('p', { class: 'vazio', text: 'Nenhum item ainda.' }))];
+        el('div', { class: 'acoes' },
+          docs.length > 1 ? el('select', { 'aria-label': 'Ordenar por data adicionada', onchange: e => {
+            try { localStorage.setItem(CHAVE_ORDEM, e.target.value); } catch {}
+            lista.replaceChildren(...todos(e.target.value).map(cartao));
+          } },
+            el('option', { value: 'desc', text: 'Mais recentes primeiro', selected: lerOrdem() === 'desc' }),
+            el('option', { value: 'asc', text: 'Mais antigos primeiro', selected: lerOrdem() === 'asc' })) : null,
+          el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
+      docs.length ? lista : el('p', { class: 'vazio', text: 'Nenhum item ainda.' }))];
   }
 
   return { secao, todos, editar };
