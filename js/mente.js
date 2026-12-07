@@ -57,7 +57,7 @@ Quando a pessoa contar que gastou, recebeu, guardou ou que vai pagar/receber alg
 - data AAAA-MM-DD; "ontem", "sexta" etc. calcule a partir de hoje. Sem data = hoje.
 - situacao: "feito" se já aconteceu; "previsto" se é futuro ("vou pagar", "vence dia 10").
 - categoria: escolha da lista do tipo (ou uma que a pessoa já usou). Na dúvida, "Outros".
-- pagamento (só saída): "debito", "credito", "carne", "pix" ou "" se não disse.
+- pagamento (só saída): "debito", "credito", "carne", "pix" ou "nao_informado" se não disse.
 - descricao curta, com inicial maiúscula (ex.: "Mercado", "Uber", "Salário").
 - valor positivo em reais, ponto decimal.
 Só cadastre o que a pessoa afirmou. Se faltar o valor, pergunte e não cadastre. Pergunta ou comentário = lista vazia.
@@ -79,7 +79,7 @@ sentido, um comentário curto sobre o impacto no mês.`;
             categoria: { type: 'STRING' },
             valor: { type: 'NUMBER' },
             situacao: { type: 'STRING', enum: ['feito', 'previsto'] },
-            pagamento: { type: 'STRING', enum: ['debito', 'credito', 'carne', 'pix', ''] },
+            pagamento: { type: 'STRING', enum: ['debito', 'credito', 'carne', 'pix', 'nao_informado'] },
           },
           required: ['data', 'tipo', 'descricao', 'categoria', 'valor', 'situacao'],
         },
@@ -105,8 +105,12 @@ sentido, um comentário curto sobre o impacto no mês.`;
       });
       if (r.status === 404) { ultimoErro = new Error('modelo'); continue; }
       if (!r.ok) {
-        const e = new Error(r.status === 429 ? 'limite' : r.status === 400 || r.status === 403 ? 'chave' : 'rede');
-        e.status = r.status; throw e;
+        const det = await r.json().catch(() => ({}));
+        const motivo = det.error?.message || '';
+        const chaveRuim = /API_KEY|api key|API key|PERMISSION_DENIED|UNAUTHENTICATED/i.test(motivo + JSON.stringify(det.error?.details || ''))
+          || r.status === 401 || r.status === 403;
+        const e = new Error(r.status === 429 ? 'limite' : chaveRuim ? 'chave' : 'outro');
+        e.status = r.status; e.motivo = motivo; throw e;
       }
       const j = await r.json();
       const texto = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
@@ -213,7 +217,7 @@ sentido, um comentário curto sobre o impacto no mês.`;
   }
 
   function painelChave(redesenhar) {
-    const entrada = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Cole aqui a chave (começa com AIza…)' });
+    const entrada = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Cole aqui a chave (começa com AIza… ou AQ.…)' });
     const salvar = async () => {
       const v = entrada.value.trim();
       if (v.length < 20) { entrada.focus(); App.toast('Cole a chave inteira.', 'erro'); return; }
@@ -279,7 +283,8 @@ sentido, um comentário curto sobre o impacto no mês.`;
       conversa.push({ papel: 'mente', texto: resposta, lancados: gravados });
     } catch (e) {
       console.error(e);
-      conversa.push({ papel: 'mente', texto: MENSAGENS_ERRO[e.message] || MENSAGENS_ERRO.rede });
+      const base = e.message === 'outro' ? 'O Gemini recusou o pedido.' : MENSAGENS_ERRO[e.message] || MENSAGENS_ERRO.rede;
+      conversa.push({ papel: 'mente', texto: e.motivo ? `${base}\n\nMotivo (do Google, erro ${e.status}): ${e.motivo}` : base });
     } finally {
       pensando = false; App.emit('mente:mudou');
     }
