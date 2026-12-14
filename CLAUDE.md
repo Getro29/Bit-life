@@ -60,16 +60,6 @@ pelo usuário, compatível com um vault do Obsidian.
   - `js/catalogo.js` também consulta a Wikipédia (pt/en, só o título). Capas são guardadas como URL no campo `capa`.
   - `js/cadernos.js`: vídeo do YouTube (youtube-nocookie.com) ou Vimeo só é embutido quando a
     pessoa clica em "Carregar vídeo aqui"; antes disso é só um cartão com link.
-  - `js/mente.js` ("Mente", cartão no topo do Início ao lado do Equilíbrio): ao enviar uma mensagem, manda
-    o texto da conversa e um resumo dos dados (nível, briefing do dia, finanças do mês e de 3 meses, planejados,
-    livros, filmes/séries/animes) ao Google Gemini (`gemini-2.5-flash`, plano gratuito; se lotado/sem cota tenta
-    `gemini-flash-latest`, `gemini-2.5-flash-lite`, `gemini-flash-lite-latest`). Chave da API da própria pessoa
-    (aistudio.google.com/apikey), no IndexedDB (preferência `gemini_chave`), nunca no repo.
-    Decisões do usuário: persona de **máquina distópica** (chama a pessoa de "sujeito"), responde dúvidas sobre
-    **todo o app** (manual embutido em `MANUAL`) e faz cadastros automáticos: lançamentos de Finanças e livros/
-    filmes/séries/animes (cria ou atualiza pelo título; status, nota, datas e progresso), cada um com "Desfazer".
-    Campos opcionais de progresso: livro `pagina_atual`; série/anime `temporada_atual`, `episodio_atual`.
-    Conversa só na memória (some ao recarregar). Servidor lotado = mensagem "A Mente está dormindo".
   - Link compartilhado (`#/ver?d=...`) ou de desafio (`#/desafio?d=...`): quem o abre carrega a capa (URL pública) que veio no link.
   Goodreads e Letterboxd não têm API aberta: a sincronização é por **importação do CSV**
   que esses sites exportam (Goodreads → Export Library; Letterboxd → Settings → Data).
@@ -107,7 +97,6 @@ js/
   habitos.js          # página Hábitos: check-in, grade do mês, estatísticas
   dieta.js            # página Dieta: refeições/macros, água, peso, metas, progresso, receitas
   financeiro.js       # página Finanças (rota #/financas): entradas, saídas, planejados por data
-  mente.js            # Mente (IA) no Início: cérebro em SVG + chat com o Gemini; lança gastos, livros e séries
   estudo.js           # página Estudo com abas (#/estudo/hoje|notas|cadernos|simulados)
   perfil.js           # página Perfil (#/perfil, botão com a foto no canto): capa, selos, números, radar de equilíbrio
   painel.js           # Início: retrato + radar de equilíbrio, nível, briefing do dia, check-in, próximos dias, em andamento, finanças
