@@ -122,6 +122,59 @@ App.financeiro = (() => {
     return remover(antigo);
   }
 
+  // ---- assinaturas: gasto que se repete todo mês até ser cancelado ----
+  //   Financeiro/Assinaturas/<nome>.md  meta: descricao, valor, categoria, pagamento, dia, inicio, ultimo (último mês já lançado), ativa, fim.
+  // Ao abrir Finanças, cada assinatura ativa ganha o lançamento dos meses que faltam, até o mês que vem.
+  const PASTA_ASS = PASTA + '/Assinaturas';
+  const assinaturas = () => App.store.listar({ pasta: PASTA_ASS, tipo: 'financeiro_assinatura' })
+    .filter(d => !d.erro).sort((a, b) => String(a.meta.descricao).localeCompare(String(b.meta.descricao)));
+  const ativas = () => assinaturas().filter(d => d.meta.ativa !== false);
+  const ehAssinatura = item => item.tipo === 'saida' && assinaturas().some(d => String(d.meta.descricao) === item.descricao
+    && item.data.slice(0, 7) >= d.meta.inicio && (!d.meta.fim || item.data.slice(0, 7) <= d.meta.fim));
+  function dataNoMes(mes, dia) {
+    const [a, m] = mes.split('-').map(Number);
+    return App.dataISO(new Date(a, m - 1, Math.min(Number(dia) || 1, new Date(a, m, 0).getDate())));
+  }
+  const lancamentoDa = (meta, mes) => {
+    const data = dataNoMes(mes, meta.dia);
+    return { data, tipo: 'saida', descricao: String(meta.descricao), categoria: meta.categoria || 'Assinaturas', valor: centavos(Number(meta.valor)),
+      situacao: data > App.hoje() ? 'previsto' : 'feito', pagamento: meta.pagamento || '' };
+  };
+  async function criarAssinatura(item) {
+    const mes = item.data.slice(0, 7);
+    await adicionar(item, 1);
+    await App.store.criar(PASTA_ASS, item.descricao, { tipo: 'financeiro_assinatura', descricao: item.descricao, valor: item.valor,
+      categoria: item.categoria, pagamento: item.pagamento || '', dia: Number(item.data.slice(8, 10)), inicio: mes, ultimo: mes, ativa: true }, '');
+    await sincronizar();
+  }
+  let sincronizando = null;
+  function sincronizar() {
+    if (sincronizando) return sincronizando;
+    sincronizando = (async () => {
+      let mudou = false;
+      const alvo = somarMeses(App.hoje().slice(0, 7), 1);
+      for (const d of ativas()) {
+        let ultimo = d.meta.ultimo || d.meta.inicio;
+        if (!/^\d{4}-\d{2}$/.test(String(ultimo))) continue;
+        while (ultimo < alvo) {
+          ultimo = somarMeses(ultimo, 1);
+          await alterarMes(ultimo, itens => [...itens, lancamentoDa(d.meta, ultimo)]);
+          await App.store.alterar(d.caminho, doc => ({ meta: { ...doc.meta, ultimo }, corpo: doc.corpo || '' }), { inline: true });
+          mudou = true;
+        }
+      }
+      return mudou;
+    })().finally(() => { sincronizando = null; });
+    return sincronizando;
+  }
+  // Cancelar: para de gerar e apaga os lançamentos ainda planejados depois deste mês.
+  async function cancelarAssinatura(d) {
+    const mes = App.hoje().slice(0, 7);
+    await App.store.alterar(d.caminho, doc => ({ meta: { ...doc.meta, ativa: false, fim: mes }, corpo: doc.corpo || '' }), { inline: true });
+    for (const m of meses().map(x => x.meta.mes).filter(m => m > mes && m <= (d.meta.ultimo || mes)))
+      await alterarMes(m, itens => itens.filter(i => !(i.descricao === String(d.meta.descricao) && i.tipo === 'saida' && i.situacao === 'previsto')));
+  }
+
   // ---- consultas (também usadas no Início, no briefing e no sino) ----
   const meses = () => App.store.listar({ pasta: PASTA, tipo: 'financeiro_mes' });
   const todos = () => meses().flatMap(d => lerMes(d).itens);
@@ -169,6 +222,17 @@ App.financeiro = (() => {
     const parcelar = el('input', { type: 'checkbox', id: 'fin-parc-' + lista.id });
     const opcaoParcelar = el('div', { class: 'opcao largo', hidden: true }, parcelar, el('label', { for: parcelar.id, text: 'Numerar as vezes na descrição, ex.: (1/10)' }));
     repetir.addEventListener('input', () => { opcaoParcelar.hidden = !(Number(repetir.value) > 1); });
+    const assinatura = el('input', { type: 'checkbox', id: 'fin-ass-' + lista.id });
+    const opcaoAssinatura = el('div', { class: 'opcao largo' }, assinatura, el('label', { for: assinatura.id, text: 'Assinatura (repete todo mês até eu cancelar)' }));
+    const campoRepetir = inicial ? null : App.campo('Repetir (quantas vezes, 1 por mês)', repetir, { voz: false });
+    const ajustarAssinatura = () => {
+      opcaoAssinatura.hidden = !!inicial || tipo.value !== 'saida';
+      const ass = !opcaoAssinatura.hidden && assinatura.checked;
+      if (campoRepetir) campoRepetir.hidden = ass;
+      opcaoParcelar.hidden = ass || !(Number(repetir.value) > 1);
+      if (ass && !categoria.value) categoria.value = 'Assinaturas';
+    };
+    assinatura.addEventListener('change', ajustarAssinatura); tipo.addEventListener('change', ajustarAssinatura); ajustarAssinatura();
 
     const salvar = async () => {
       const v = valorDeTexto(valor.value);
@@ -182,7 +246,8 @@ App.financeiro = (() => {
       const item = { data: data.value, tipo: tipo.value, descricao: descricao.value.trim(), categoria: outro ? nomeOutro.value.trim() : categoria.value.trim() || 'Outros',
         valor: centavos(Math.abs(v)), situacao: tipo.value === 'poupanca' && existente.checked ? 'existente' : previsto.checked ? 'previsto' : 'feito', pagamento: tipo.value === 'saida' ? pagamento.value : '' };
       if (!inicial) item.parcelar = parcelar.checked;
-      await aoSalvar(item, vezes || 1);
+      if (!inicial && tipo.value === 'saida' && assinatura.checked) item.assinatura = true;
+      await aoSalvar(item, item.assinatura ? 1 : vezes || 1);
     };
     return {
       salvar,
@@ -195,7 +260,8 @@ App.financeiro = (() => {
         campoOutro,
         campoPagamento,
         opcaoExistente,
-        inicial ? null : App.campo('Repetir (quantas vezes, 1 por mês)', repetir, { voz: false }),
+        inicial ? null : opcaoAssinatura,
+        campoRepetir,
         inicial ? null : opcaoParcelar,
         el('div', { class: 'opcao largo' }, previsto, el('label', { for: previsto.id, text: 'Ainda vai acontecer (planejado para essa data)' }))),
     };
@@ -227,6 +293,7 @@ App.financeiro = (() => {
         el('button', { type: 'button', class: 'link', text: item.descricao, onclick: () => editar(item) }),
         el('span', { class: 'selos' },
           el('span', { class: 'selo', text: item.categoria }),
+          ehAssinatura(item) ? el('span', { class: 'selo info', text: 'assinatura' }) : null,
           item.tipo === 'poupanca' ? el('span', { class: 'selo sucesso', text: item.situacao === 'existente' ? 'já existente' : 'guardado' }) : null,
           item.pagamento ? el('span', { class: 'selo pagamento', text: PAGAMENTOS[item.pagamento] }) : null,
           item.situacao === 'previsto' ? el('span', { class: 'selo ' + (atrasado ? 'perigo' : 'info'), text: atrasado ? 'atrasado' : n === 0 ? 'planejado · hoje' : 'planejado' }) : null)),
@@ -373,9 +440,26 @@ App.financeiro = (() => {
     const hoje = App.hoje();
     const proximos = planejados().filter(i => i.data <= App.somarDias(hoje, DIAS_PLANEJADOS));
     const f = formulario(null, async (item, repetir) => {
-      const ok = await App.tentar(() => adicionar(item, repetir).then(() => true), 'Não foi possível salvar');
-      if (ok) { App.toast(repetir > 1 ? `Lançado e planejado para os próximos ${repetir - 1} mês(es).` : 'Lançamento salvo.'); redesenhar(); }
+      const { assinatura, ...base } = item;
+      const ok = await App.tentar(() => (assinatura ? criarAssinatura(base) : adicionar(base, repetir)).then(() => true), 'Não foi possível salvar');
+      if (ok) { App.toast(assinatura ? 'Assinatura criada: vai se repetir todo mês até você cancelar.' : repetir > 1 ? `Lançado e planejado para os próximos ${repetir - 1} mês(es).` : 'Lançamento salvo.'); redesenhar(); }
     });
+    const lista = ativas();
+    const secaoAssinaturas = el('section', { class: 'caixa', 'aria-labelledby': 'titulo-assinaturas' },
+      el('h2', { id: 'titulo-assinaturas', text: 'Assinaturas ativas' }),
+      lista.length ? el('ul', { class: 'lista-lancamentos' }, lista.map(d => el('li', { class: 'lancamento saida' },
+        el('span', { class: 'lancamento-data', text: 'dia ' + d.meta.dia }),
+        el('span', { class: 'lancamento-info' }, el('span', { text: d.meta.descricao }),
+          el('span', { class: 'selos' }, el('span', { class: 'selo', text: d.meta.categoria || 'Assinaturas' }),
+            d.meta.pagamento ? el('span', { class: 'selo pagamento', text: PAGAMENTOS[d.meta.pagamento] || d.meta.pagamento }) : null)),
+        el('strong', { class: 'lancamento-valor', text: '− ' + brl(d.meta.valor) }),
+        el('span', { class: 'acoes' }, el('button', { type: 'button', class: 'secundario pequeno', text: 'Cancelar', 'aria-label': `Cancelar assinatura ${d.meta.descricao}`,
+          onclick: async () => {
+            if (!App.confirmar(`Cancelar a assinatura "${d.meta.descricao}"? Os lançamentos já feitos ficam; os planejados dos próximos meses saem.`)) return;
+            if (await salvarErro(cancelarAssinatura(d))) { App.toast('Assinatura cancelada.'); redesenhar(); }
+          } })))))
+        : el('p', { class: 'vazio', text: 'Nenhuma. Ao lançar um gasto, marque "Assinatura" para ele se repetir todo mês.' }),
+      lista.length ? el('p', { class: 'dica', text: `Total por mês: ${brl(soma(lista.map(d => ({ valor: Number(d.meta.valor) || 0 }))))}` }) : null);
     const somaTipo = tipo => brl(soma(proximos.filter(i => i.tipo === tipo)));
     return [
       el('section', { class: 'kpis', 'aria-label': 'Resumo do mês' },
@@ -402,11 +486,13 @@ App.financeiro = (() => {
         el('section', { class: 'caixa', 'aria-labelledby': 'titulo-categorias' },
           el('h2', { id: 'titulo-categorias', text: 'Para onde foi o dinheiro' }),
           paraOndeFoi(itens, redesenhar))),
+      secaoAssinaturas,
     ];
   }
 
   function render(container) {
     const redesenhar = () => render(container);
+    if (ativas().length && !sincronizando) sincronizar().then(mudou => { if (mudou && container.isConnected) redesenhar(); }).catch(e => console.error(e));
     const mes = estado.mes;
     const hoje = App.hoje();
     const abas = [['caixa', 'Caixa'], ['investimentos', 'Investimentos'], ['desejos', 'Lista de desejos']];
