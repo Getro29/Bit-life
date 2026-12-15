@@ -94,48 +94,58 @@ App.painel = (() => {
   }
 
   // ---------------- briefing ----------------
-  // Um parágrafo curto que resume o dia inteiro (sem listar área por área).
+  // Um parágrafo curto que resume o dia, citando o que de fato importa (pelo nome), sem passar área por área.
   function briefing() {
     const hoje = App.hoje(); const ontem = App.somarDias(hoje, -1);
-    const n = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
+    const brl = App.financeiro.brl;
+    const aspas = t => `“${t}”`;
     const partes = [];
 
     // 1. Como é o dia
-    const datas = (App.calendario.datasDoAno(Number(hoje.slice(0, 4))).get(hoje) || []).filter(x => x.tipo === 'feriado');
+    const dia = new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+    const feriado = (App.calendario.datasDoAno(Number(hoje.slice(0, 4))).get(hoje) || []).find(x => x.tipo === 'feriado');
     const evs = App.calendario.proximos(1).filter(a => a.tipo === 'evento');
-    const primeiro = evs.find(e => e.hora);
-    const abertura = datas.length ? `Hoje é ${datas[0].nome} e` : 'Hoje';
-    partes.push(evs.length
-      ? `${abertura} você tem ${n(evs.length, 'compromisso', 'compromissos')}${primeiro ? `, o primeiro às ${primeiro.hora}` : ''}.`
-      : `${abertura} a agenda está livre.`);
+    const compromissos = juntar(evs.slice(0, 3).map(e => e.hora ? `${e.titulo} às ${e.hora}` : e.titulo));
+    if (feriado) partes.push(evs.length ? `Hoje é ${feriado.nome}, e você tem ${compromissos}.` : `Hoje é ${feriado.nome}, dia de descansar: a agenda está livre.`);
+    else {
+      const masc = /sábado|domingo/.test(dia);
+      partes.push(evs.length ? `${masc ? 'Neste' : 'Nesta'} ${dia}, você tem ${compromissos}.` : `${masc ? 'Seu' : 'Sua'} ${dia} está com a agenda livre.`);
+    }
 
-    // 2. O que pede atenção (tudo junto)
-    const abertas = App.tarefas.todas().filter(d => d.meta.status !== 'feita' && d.meta.prazo);
-    const tarefas = abertas.filter(d => App.diasAte(d.meta.prazo) <= 0).length;
+    // 2. O que mais pesa hoje, pelo nome
+    const titulo = d => d.meta.titulo || d.nome;
+    const tarefas = App.tarefas.todas().filter(d => d.meta.status !== 'feita' && d.meta.prazo && App.diasAte(d.meta.prazo) <= 0)
+      .sort((x, y) => String(x.meta.prazo).localeCompare(String(y.meta.prazo)));
+    const atrasadas = tarefas.filter(d => App.diasAte(d.meta.prazo) < 0);
     const fin = App.financeiro.resumo();
-    const contas = fin.temDados ? fin.proximos.filter(i => i.data <= App.somarDias(hoje, 3)).length : 0;
-    const estudo = App.notas.paraRevisar().length + App.estudo.pendentesDe(ontem).length;
-    const entrada = App.entrada.todas().length;
-    const foco = [];
-    if (tarefas) foco.push(n(tarefas, 'tarefa', 'tarefas') + ' no prazo ou atrasadas');
-    if (contas) foco.push(n(contas, 'conta', 'contas') + ' para pagar');
-    if (estudo) foco.push('estudo para pôr em dia');
-    if (entrada) foco.push('anotações para organizar');
-    partes.push(foco.length ? `O foco é ${juntar(foco)}.` : 'Não há nada urgente pendente, então dá para adiantar o que importa.');
+    const contas = fin.temDados ? fin.proximos.filter(i => i.data <= App.somarDias(hoje, 3)) : [];
+    const peso = [];
+    if (tarefas.length) {
+      const nomes = juntar(tarefas.slice(0, 2).map(d => aspas(titulo(d))));
+      const resto = tarefas.length > 2 ? ` e mais ${tarefas.length - 2}` : '';
+      peso.push(atrasadas.length === tarefas.length ? `colocar em dia ${nomes}${resto}, que já ${tarefas.length === 1 ? 'passou' : 'passaram'} do prazo`
+        : `entregar ${nomes}${resto}`);
+    }
+    if (contas.length) {
+      const c = contas[0];
+      const quando = c.data < hoje ? 'que já venceu' : c.data === hoje ? 'que vence hoje' : `que vence dia ${Number(c.data.slice(8, 10))}`;
+      peso.push(`pagar ${c.descricao} (${brl(c.valor)}), ${quando}${contas.length > 1 ? `, além de outras ${contas.length - 1} conta${contas.length > 2 ? 's' : ''}` : ''}`);
+    }
+    const revisar = App.notas.paraRevisar().length + App.estudo.pendentesDe(ontem).length;
+    if (revisar) peso.push('retomar o estudo que ficou para trás');
+    partes.push(peso.length ? `A prioridade é ${juntar(peso)}.` : 'Não há prazos nem contas apertando, então é um bom dia para adiantar o que você vem adiando.');
 
     // 3. Como você vem
     const habitos = App.diario.habitos();
-    const mOntem = App.diario.meta(ontem);
     if (App.diario.obter(ontem) && habitos.length) {
-      const pct = Math.round(habitos.filter(h => App.diario.fez(ontem, h)).length / habitos.length * 100);
-      const sono = Number(mOntem.sono_horas);
-      const humores = Array.from({ length: 7 }, (_, i) => Number(App.diario.meta(App.somarDias(hoje, -1 - i)).humor)).filter(Boolean);
-      const humor = humores.length >= 3 ? humores.reduce((a, b) => a + b, 0) / humores.length : null;
-      const cansado = (sono && sono < 6) || (humor && humor < 2.5);
-      partes.push(pct >= 70 && !cansado ? `Ontem foi um bom dia (${pct}% dos hábitos); mantenha o ritmo.`
-        : cansado ? 'Você vem cansado; pegue mais leve e priorize o essencial.'
-        : `Ontem rendeu ${pct}% dos hábitos; hoje é chance de recuperar.`);
-    } else partes.push('Faltou o check-in de ontem; marque para acompanhar seu ritmo.');
+      const feitos = habitos.filter(h => App.diario.fez(ontem, h));
+      const faltou = habitos.filter(h => !App.diario.fez(ontem, h));
+      const sono = Number(App.diario.meta(ontem).sono_horas);
+      const txtSono = sono ? ` e dormiu ${String(sono).replace('.', ',')} h` : '';
+      if (!faltou.length) partes.push(`Ontem você cumpriu todos os hábitos${txtSono}; siga assim.`);
+      else if (sono && sono < 6) partes.push(`Ontem você dormiu só ${String(sono).replace('.', ',')} h e deixou ${juntar(faltou.slice(0, 2))} de lado; vá com calma e durma mais cedo.`);
+      else partes.push(`Ontem você fez ${feitos.length} de ${habitos.length} hábitos${txtSono}; hoje vale encaixar ${juntar(faltou.slice(0, 2))}.`);
+    } else partes.push('O check-in de ontem ficou em branco; marque em Hábitos para acompanhar seu ritmo.');
 
     return partes.join(' ');
   }
