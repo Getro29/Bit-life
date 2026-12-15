@@ -8,15 +8,14 @@ App.desejos = (() => {
   const PASTA_IMG = `${PASTA}/imagens`;
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const CHAVE_ORDEM = 'bitlife.desejos.ordem';
-  const ORDENS = { desc: 'Mais recentes primeiro', asc: 'Mais antigos primeiro', 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
-  const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'desc'; } catch { return 'desc'; } };
+  const ORDENS = { 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
+  const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'preco-desc'; } catch { return 'preco-desc'; } };
   const porData = (a, b) => String(a.meta.criado || '').localeCompare(String(b.meta.criado || ''));
   const porPreco = (a, b) => (Number(a.meta.preco) || 0) - (Number(b.meta.preco) || 0);
   // Comprados sempre por último; dentro de cada grupo, pela ordem escolhida (data adicionada ou preço).
   const todos = (ordem = lerOrdem()) => App.store.listar({ pasta: PASTA, tipo: 'desejo' })
     .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado)
-      || (ordem === 'asc' ? porData(a, b) : ordem === 'desc' ? porData(b, a)
-        : (ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a)));
+      || ((ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a)));
 
   function foto(meta) {
     const img = el('img', { alt: '', loading: 'lazy' });

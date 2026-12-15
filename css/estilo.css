@@ -1041,3 +1041,9 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
 
 /* Notas no fim do Início */
 .inicio-notas { margin-top: 28px; }
+
+/* Briefing em texto corrido + versículo do dia */
+.briefing-corrido p { margin: 0 0 8px; font-size: .97rem; line-height: 1.55; max-width: 75ch; }
+.briefing-versiculo { margin: 14px 0 0; padding: 10px 14px; border-left: 4px solid var(--primaria); background: var(--superficie-2); }
+.briefing-versiculo p { margin: 0 0 4px; font-style: italic; }
+.briefing-versiculo cite { font-size: .8rem; font-weight: 700; font-style: normal; color: var(--primaria); }

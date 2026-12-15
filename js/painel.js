@@ -50,10 +50,50 @@ App.painel = (() => {
     return raiz;
   }
 
-  const ROTA_TEMA = { Hoje: '#/calendario', Tarefas: '#/tarefas', 'Hábitos': '#/habitos', Dieta: '#/dieta', 'Finanças': '#/financas', Estudo: '#/estudo', 'Mês': '#/habitos' };
   const lista = (itens, vazio) => (itens.length ? el('ul', { class: 'lista-simples' }, itens) : el('p', { class: 'vazio', text: vazio }));
   const horas = min => (min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`);
   const juntar = l => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
+
+  // Versículo do dia (muda a cada dia, mesmo versículo o dia todo).
+  const VERSICULOS = [
+    ['Tudo posso naquele que me fortalece.', 'Filipenses 4:13'],
+    ['O Senhor é o meu pastor; nada me faltará.', 'Salmos 23:1'],
+    ['Confia no Senhor de todo o teu coração e não te estribes no teu próprio entendimento.', 'Provérbios 3:5'],
+    ['Lança o teu cuidado sobre o Senhor, e ele te susterá.', 'Salmos 55:22'],
+    ['Buscai primeiro o Reino de Deus e a sua justiça, e todas estas coisas vos serão acrescentadas.', 'Mateus 6:33'],
+    ['Esforça-te e tem bom ânimo; não temas, porque o Senhor, teu Deus, é contigo por onde quer que andares.', 'Josué 1:9'],
+    ['As misericórdias do Senhor se renovam a cada manhã; grande é a tua fidelidade.', 'Lamentações 3:22-23'],
+    ['Este é o dia que fez o Senhor; regozijemo-nos e alegremo-nos nele.', 'Salmos 118:24'],
+    ['Entrega o teu caminho ao Senhor, confia nele, e ele tudo fará.', 'Salmos 37:5'],
+    ['Não andeis ansiosos de coisa alguma; em tudo, porém, sejam conhecidas diante de Deus as vossas petições.', 'Filipenses 4:6'],
+    ['Todas as coisas cooperam para o bem daqueles que amam a Deus.', 'Romanos 8:28'],
+    ['Lâmpada para os meus pés é a tua palavra e luz para o meu caminho.', 'Salmos 119:105'],
+    ['Vinde a mim, todos os que estais cansados e oprimidos, e eu vos aliviarei.', 'Mateus 11:28'],
+    ['Os que esperam no Senhor renovarão as suas forças.', 'Isaías 40:31'],
+    ['Tudo quanto fizerdes, fazei-o de todo o coração, como ao Senhor.', 'Colossenses 3:23'],
+    ['Deus é o nosso refúgio e fortaleza, socorro bem presente na angústia.', 'Salmos 46:1'],
+    ['Ensina-nos a contar os nossos dias, para que alcancemos coração sábio.', 'Salmos 90:12'],
+    ['O coração do homem planeja o seu caminho, mas o Senhor lhe dirige os passos.', 'Provérbios 16:9'],
+    ['Não te deixes vencer do mal, mas vence o mal com o bem.', 'Romanos 12:21'],
+    ['Deus não nos deu espírito de covardia, mas de poder, de amor e de moderação.', '2 Timóteo 1:7'],
+    ['Alegrai-vos sempre no Senhor; outra vez digo: alegrai-vos.', 'Filipenses 4:4'],
+    ['Não temas, porque eu sou contigo; não te assombres, porque eu sou teu Deus.', 'Isaías 41:10'],
+    ['Consagra ao Senhor as tuas obras, e os teus desígnios serão estabelecidos.', 'Provérbios 16:3'],
+    ['O amor é paciente, o amor é bondoso.', '1 Coríntios 13:4'],
+    ['Aquietai-vos e sabei que eu sou Deus.', 'Salmos 46:10'],
+    ['Melhor é o pouco com o temor do Senhor do que um grande tesouro onde há inquietação.', 'Provérbios 15:16'],
+    ['Deixo-vos a paz, a minha paz vos dou.', 'João 14:27'],
+    ['Não nos cansemos de fazer o bem, porque a seu tempo ceifaremos, se não desfalecermos.', 'Gálatas 6:9'],
+    ['Eu sou o caminho, e a verdade, e a vida.', 'João 14:6'],
+    ['Em paz me deito e logo pego no sono, porque só tu, Senhor, me fazes habitar em segurança.', 'Salmos 4:8'],
+    ['Seja a vossa palavra sempre agradável, temperada com sal.', 'Colossenses 4:6'],
+  ];
+  function versiculo() {
+    const hoje = App.hoje();
+    const dia = Math.floor(Date.parse(hoje + 'T12:00:00') / 86400000);
+    const [texto, ref] = VERSICULOS[dia % VERSICULOS.length];
+    return el('blockquote', { class: 'briefing-versiculo' }, el('p', { text: `“${texto}”` }), el('cite', { text: ref }));
+  }
 
   // ---------------- briefing ----------------
   function briefing() {
@@ -247,8 +287,8 @@ App.painel = (() => {
           App.perfil.radar())),
       el('section', { class: 'briefing', 'aria-labelledby': 'titulo-briefing' },
         el('header', {}, el('h2', { id: 'titulo-briefing', text: 'Briefing do dia' })),
-        el('ul', { class: 'briefing-lista' }, frases.map((f, k) => el('li', { style: `--i:${k}` }, el('a', { class: 'briefing-item', href: ROTA_TEMA[f.tema] || '#/' },
-          el('span', { class: 'briefing-tema', text: f.tema }), el('span', { class: 'briefing-texto', text: f.texto }), el('span', { class: 'briefing-seta', 'aria-hidden': 'true', text: '→' })))))),
+        el('div', { class: 'briefing-corrido' }, frases.map(f => el('p', { text: f.texto }))),
+        versiculo()),
       el('div', { class: 'grade-painel' },
         cartao('Galeria', '#/arte', galeria(), 'nicho-galeria', 'paleta'),
         cartao('Check-in de hoje', '#/habitos', App.habitos.checkin(App.hoje(), () => areaNivel.replaceChildren(App.gamificacao.cartao())), 'cartao-checkin', 'alvo'),

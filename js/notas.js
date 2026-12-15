@@ -151,13 +151,11 @@ App.notas = (() => {
         type: 'button', class: 'chip', 'aria-pressed': String(estado.materia === n), text: `${n || 'Todas'} (${c})`,
         onclick: () => { estado.materia = n; render(container, opcoes); },
       })));
-    const rev = paraRevisar().length;
 
     container.replaceChildren(
       el('header', { class: 'cabecalho-tela' },
         el(opcoes.embutido ? 'h2' : 'h1', { text: 'Notas' }),
         el('button', { type: 'button', text: '+ Nova nota', onclick: () => editar(null) })),
-      rev ? el('p', { class: 'aviso suave', text: `${rev} nota(s) para revisar hoje.` }) : '',
       chips,
       el('div', { class: 'duas-colunas' },
         el('div', { class: 'coluna-lista' },
