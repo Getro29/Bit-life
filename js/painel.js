@@ -3,7 +3,6 @@
 // check-in rápido, capas do que está lendo/assistindo e resumo do mês.
 App.painel = (() => {
   const { el } = App;
-  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
   const semMovimento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   // Cartão do Início: ícone, título, atalho "Abrir" e um brilho que segue o mouse.
@@ -51,7 +50,6 @@ App.painel = (() => {
   }
 
   const lista = (itens, vazio) => (itens.length ? el('ul', { class: 'lista-simples' }, itens) : el('p', { class: 'vazio', text: vazio }));
-  const horas = min => (min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`);
   const juntar = l => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
 
   // Versículo do dia (muda a cada dia, mesmo versículo o dia todo).
@@ -96,122 +94,50 @@ App.painel = (() => {
   }
 
   // ---------------- briefing ----------------
+  // Um parágrafo curto que resume o dia inteiro (sem listar área por área).
   function briefing() {
     const hoje = App.hoje(); const ontem = App.somarDias(hoje, -1);
-    const frases = [];
+    const n = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
+    const partes = [];
 
-    // Calendário
-    const ano = Number(hoje.slice(0, 4));
-    const datas = (App.calendario.datasDoAno(ano).get(hoje) || []).filter(x => x.tipo !== 'comemorativa');
-    const agenda = App.calendario.proximos(1);
-    const evs = agenda.filter(a => a.tipo === 'evento');
-    const jogos = agenda.filter(a => a.tipo === 'esporte');
-    const avisos = agenda.filter(a => a.tipo === 'vestibular');
-    const cal = [];
-    if (datas.length) cal.push(`Hoje é ${datas.map(d => d.nome).join(' / ')} (${datas[0].tipo === 'feriado' ? 'feriado nacional' : 'ponto facultativo'}).`);
-    if (evs.length) cal.push(`Na agenda: ${juntar(evs.map(e => (e.hora ? `${e.titulo} às ${e.hora}` : e.titulo)))}.`);
-    if (jogos.length) cal.push(`Para assistir: ${juntar(jogos.slice(0, 4).map(j => `${j.titulo.replace(/^Futebol · /, '')}${j.hora ? ' às ' + j.hora : ''}`))}${jogos.length > 4 ? ` e mais ${jogos.length - 4}` : ''}.`);
-    if (avisos.length) cal.push(avisos.map(a => a.titulo).join(' '));
-    if (cal.length) frases.push({ tema: 'Hoje', texto: cal.join(' ') });
+    // 1. Como é o dia
+    const datas = (App.calendario.datasDoAno(Number(hoje.slice(0, 4))).get(hoje) || []).filter(x => x.tipo === 'feriado');
+    const evs = App.calendario.proximos(1).filter(a => a.tipo === 'evento');
+    const primeiro = evs.find(e => e.hora);
+    const abertura = datas.length ? `Hoje é ${datas[0].nome} e` : 'Hoje';
+    partes.push(evs.length
+      ? `${abertura} você tem ${n(evs.length, 'compromisso', 'compromissos')}${primeiro ? `, o primeiro às ${primeiro.hora}` : ''}.`
+      : `${abertura} a agenda está livre.`);
 
-    // Tarefas e timeboxing
+    // 2. O que pede atenção (tudo junto)
     const abertas = App.tarefas.todas().filter(d => d.meta.status !== 'feita' && d.meta.prazo);
-    const venceHoje = abertas.filter(d => App.diasAte(d.meta.prazo) === 0);
-    const atrasadas = abertas.filter(d => App.diasAte(d.meta.prazo) < 0);
-    const amanha = abertas.filter(d => App.diasAte(d.meta.prazo) === 1);
-    const tar = [];
-    if (venceHoje.length) tar.push(`${venceHoje.length} tarefa(s) vencem hoje: ${juntar(venceHoje.slice(0, 3).map(d => d.meta.titulo || d.nome))}.`);
-    if (atrasadas.length) tar.push(`${atrasadas.length} estão atrasadas — vale resolver ou mudar o prazo.`);
-    if (amanha.length) tar.push(`Amanhã vencem ${amanha.length}.`);
-    if (!tar.length) tar.push('Nenhum prazo apertado hoje.');
-    const prox = App.timebox.proximo('dia');
-    const tb = App.timebox.resumo('dia');
-    if (prox) tar.push(`Próximo bloco do seu dia: ${prox.texto} às ${prox.hora}.`);
-    else if (!tb.total) tar.push('Seu timeboxing de hoje está vazio: que tal dividir o dia em Tarefas?');
-    const capturas = App.entrada.todas().length;
-    const revisar = App.notas.paraRevisar().length;
-    if (capturas) tar.push(`Há ${capturas} anotação(ões) na Entrada para organizar.`);
-    if (revisar) tar.push(`${revisar} nota(s) de estudo pedem revisão hoje.`);
-    frases.push({ tema: 'Tarefas', texto: tar.join(' ') });
+    const tarefas = abertas.filter(d => App.diasAte(d.meta.prazo) <= 0).length;
+    const fin = App.financeiro.resumo();
+    const contas = fin.temDados ? fin.proximos.filter(i => i.data <= App.somarDias(hoje, 3)).length : 0;
+    const estudo = App.notas.paraRevisar().length + App.estudo.pendentesDe(ontem).length;
+    const entrada = App.entrada.todas().length;
+    const foco = [];
+    if (tarefas) foco.push(n(tarefas, 'tarefa', 'tarefas') + ' no prazo ou atrasadas');
+    if (contas) foco.push(n(contas, 'conta', 'contas') + ' para pagar');
+    if (estudo) foco.push('estudo para pôr em dia');
+    if (entrada) foco.push('anotações para organizar');
+    partes.push(foco.length ? `O foco é ${juntar(foco)}.` : 'Não há nada urgente pendente, então dá para adiantar o que importa.');
 
-    // Hábitos de ontem, sono e humor
+    // 3. Como você vem
     const habitos = App.diario.habitos();
     const mOntem = App.diario.meta(ontem);
-    const hab = [];
-    if (App.diario.obter(ontem)) {
-      const feitos = habitos.filter(h => App.diario.fez(ontem, h));
-      const faltou = habitos.filter(h => !App.diario.fez(ontem, h));
-      hab.push(`Ontem você cumpriu ${feitos.length} de ${habitos.length} hábitos${faltou.length && faltou.length < habitos.length ? ` (faltou ${juntar(faltou)})` : ''}.`);
-      if (Number(mOntem.sono_horas)) {
-        const s = Number(mOntem.sono_horas);
-        hab.push(`Dormiu ${String(s).replace('.', ',')} h${s < 6 ? ': pouco — tente desacelerar mais cedo hoje' : s >= 7 ? ', ótimo' : ''}.`);
-      }
-    } else hab.push('Você não fez o check-in de ontem. Dá para marcar agora na página Hábitos.');
-    const seqs = habitos.map(h => ({ h, n: App.diario.sequencia(h) }));
-    const melhor = seqs.filter(s => s.n >= 3).sort((a, b) => b.n - a.n)[0];
-    if (melhor) hab.push(`Sequência de ${melhor.n} dias com ${melhor.h} — não quebre hoje!`);
-    const esquecido = habitos.map(h => {
-      let n = 0; let d = ontem;
-      while (n < 30 && !App.diario.fez(d, h) && App.diario.obter(d)) { n++; d = App.somarDias(d, -1); }
-      return { h, n };
-    }).filter(x => x.n >= 3).sort((a, b) => b.n - a.n)[0];
-    if (esquecido) hab.push(`Faz ${esquecido.n} dias sem ${esquecido.h}. Que tal retomar hoje?`);
-    const humores = Array.from({ length: 7 }, (_, i) => Number(App.diario.meta(App.somarDias(hoje, -1 - i)).humor)).filter(Boolean);
-    if (humores.length >= 3) {
-      const media = humores.reduce((a, b) => a + b, 0) / humores.length;
-      hab.push(`Seu humor médio na semana foi ${media.toFixed(1).replace('.', ',')} de 5${media < 2.5 ? '; cuide de você, talvez seja hora de pegar mais leve' : ''}.`);
-    }
-    frases.push({ tema: 'Hábitos', texto: hab.join(' ') });
+    if (App.diario.obter(ontem) && habitos.length) {
+      const pct = Math.round(habitos.filter(h => App.diario.fez(ontem, h)).length / habitos.length * 100);
+      const sono = Number(mOntem.sono_horas);
+      const humores = Array.from({ length: 7 }, (_, i) => Number(App.diario.meta(App.somarDias(hoje, -1 - i)).humor)).filter(Boolean);
+      const humor = humores.length >= 3 ? humores.reduce((a, b) => a + b, 0) / humores.length : null;
+      const cansado = (sono && sono < 6) || (humor && humor < 2.5);
+      partes.push(pct >= 70 && !cansado ? `Ontem foi um bom dia (${pct}% dos hábitos); mantenha o ritmo.`
+        : cansado ? 'Você vem cansado; pegue mais leve e priorize o essencial.'
+        : `Ontem rendeu ${pct}% dos hábitos; hoje é chance de recuperar.`);
+    } else partes.push('Faltou o check-in de ontem; marque para acompanhar seu ritmo.');
 
-    // Dieta
-    const d = App.dieta.resumoDia(ontem);
-    const peso = App.dieta.pesoAtual();
-    const die = [];
-    if (d && d.refeicoes) {
-      const meta = Number(d.metas.calorias);
-      die.push(`Ontem: ${Math.round(d.calorias)} kcal${meta ? ` (meta ${meta}, ${Math.round((d.calorias / meta) * 100)}%)` : ''} e ${Math.round(d.proteina_g)} g de proteína${Number(d.metas.proteina_g) ? ` de ${d.metas.proteina_g} g` : ''}.`);
-      if (Number(d.metas.agua_ml) && d.agua_ml < d.metas.agua_ml * 0.8) die.push(`Bebeu ${d.agua_ml} ml de água, abaixo da meta.`);
-    }
-    if (peso) die.push(`Peso mais recente: ${String(peso.peso).replace('.', ',')} kg${peso.variacao7 != null ? ` (${peso.variacao7 > 0 ? '+' : ''}${String(peso.variacao7).replace('.', ',')} kg em 7 dias)` : ''}.`);
-    if (die.length) frases.push({ tema: 'Dieta', texto: die.join(' ') });
-
-    // Finanças
-    const fin = App.financeiro.resumo();
-    if (fin.temDados) {
-      const brl = App.financeiro.brl;
-      const contas = fin.proximos.filter(i => i.data <= App.somarDias(hoje, 3));
-      const f = [`Caixa total: ${brl(fin.saldoGeral)}.`];
-      const atrasadas = contas.filter(i => i.data < hoje);
-      const proximas = contas.filter(i => i.data >= hoje);
-      if (atrasadas.length) f.push(`${atrasadas.length} gasto(s) planejado(s) passaram da data sem ser marcados.`);
-      if (proximas.length) f.push(`Até ${App.fmtData(App.somarDias(hoje, 3)).slice(0, 5)}: ${juntar(proximas.slice(0, 3).map(i => `${i.descricao} (${brl(i.valor)})`))}.`);
-      frases.push({ tema: 'Finanças', texto: f.join(' ') });
-    }
-
-    // Estudo
-    const est = [];
-    const minOntem = Number(mOntem.estudo_minutos) || 0;
-    const semana = Array.from({ length: 7 }, (_, i) => Number(App.diario.meta(App.somarDias(hoje, -i)).estudo_minutos) || 0).reduce((a, b) => a + b, 0);
-    if (minOntem) est.push(`Ontem você estudou ${horas(minOntem)}.`);
-    if (semana) est.push(`Na semana, ${horas(semana)} cronometradas.`);
-    const pend = App.estudo.pendentesDe(ontem);
-    if (pend.length) est.push(`Ficaram ${pend.length} item(ns) de estudo pendentes de ontem.`);
-    const sim = App.estudo.ultimoSimulado();
-    if (sim) est.push(`Último simulado (${App.fmtData(sim.meta.data)}): ${sim.meta.percentual}% de acerto.`);
-    if (est.length) frases.push({ tema: 'Estudo', texto: est.join(' ') });
-
-    // Mês
-    const agora = new Date();
-    const r = App.diario.resumoMes(agora.getFullYear(), agora.getMonth());
-    const mes = [`Em ${MESES[agora.getMonth()]}, ${r.geralPct}% dos hábitos cumpridos até agora.`];
-    if (agora.getDate() <= 3) {
-      const a = new Date(agora.getFullYear(), agora.getMonth() - 1, 1);
-      const ra = App.diario.resumoMes(a.getFullYear(), a.getMonth());
-      const top = ra.porHabito.slice().sort((x, y) => y.pct - x.pct)[0];
-      mes.push(`Fechamento de ${MESES[a.getMonth()]}: ${ra.geralPct}% dos hábitos${top ? `, destaque para ${top.nome} (${top.pct}%)` : ''}${ra.estudoMinutos ? ` e ${horas(ra.estudoMinutos)} de estudo` : ''}.`);
-    }
-    frases.push({ tema: 'Mês', texto: mes.join(' ') });
-    return frases;
+    return partes.join(' ');
   }
 
   // ---------------- carrossel de capas ----------------
@@ -287,7 +213,7 @@ App.painel = (() => {
           App.perfil.radar())),
       el('section', { class: 'briefing', 'aria-labelledby': 'titulo-briefing' },
         el('header', {}, el('h2', { id: 'titulo-briefing', text: 'Briefing do dia' })),
-        el('div', { class: 'briefing-corrido' }, frases.map(f => el('p', { text: f.texto }))),
+        el('div', { class: 'briefing-corrido' }, el('p', { text: frases })),
         versiculo()),
       el('div', { class: 'grade-painel' },
         cartao('Galeria', '#/arte', galeria(), 'nicho-galeria', 'paleta'),
