@@ -29,7 +29,7 @@ App.financeiro = (() => {
   const DIAS_PLANEJADOS = 30;
   // Cores das fatias (categóricas, distintas nos dois temas).
   const CORES = ['#c8102e', '#1d5fa8', '#0d7a48', '#c2410c', '#7e22ce', '#0f766e', '#be185d', '#a16207', '#4b5563', '#0891b2', '#65a30d', '#9333ea'];
-  const estado = { mes: App.hoje().slice(0, 7), aba: 'caixa', grafico: 'categoria', fatia: null };
+  const estado = { mes: App.hoje().slice(0, 7), aba: 'caixa', grafico: 'categoria', fatia: null, lancAbertos: false };
 
   const caminho = mes => `${PASTA}/${mes}.md`;
   const centavos = v => Math.round(v * 100) / 100;
@@ -438,7 +438,6 @@ App.financeiro = (() => {
     const geral = saldoGeral();
     const projetado = centavos(t.saldo + t.previsto_entradas - t.previsto_saidas - t.previsto_poupanca);
     const hoje = App.hoje();
-    const proximos = planejados().filter(i => i.data <= App.somarDias(hoje, DIAS_PLANEJADOS));
     const f = formulario(null, async (item, repetir) => {
       const { assinatura, ...base } = item;
       const ok = await App.tentar(() => (assinatura ? criarAssinatura(base) : adicionar(base, repetir)).then(() => true), 'Não foi possível salvar');
@@ -460,7 +459,6 @@ App.financeiro = (() => {
           } })))))
         : el('p', { class: 'vazio', text: 'Nenhuma. Ao lançar um gasto, marque "Assinatura" para ele se repetir todo mês.' }),
       lista.length ? el('p', { class: 'dica', text: `Total por mês: ${brl(soma(lista.map(d => ({ valor: Number(d.meta.valor) || 0 }))))}` }) : null);
-    const somaTipo = tipo => brl(soma(proximos.filter(i => i.tipo === tipo)));
     return [
       el('section', { class: 'kpis', 'aria-label': 'Resumo do mês' },
         numero('Entrou no mês', brl(t.entradas), 'positivo'),
@@ -474,18 +472,17 @@ App.financeiro = (() => {
           el('h2', { id: 'titulo-novo-lanc', text: 'Novo lançamento' }),
           f.no,
           el('div', { class: 'acoes' }, el('span', { class: 'espaco' }), el('button', { type: 'button', text: 'Adicionar', onclick: f.salvar }))),
-        el('section', { class: 'caixa', 'aria-labelledby': 'titulo-lancamentos' },
-          el('h2', { id: 'titulo-lancamentos', text: `Lançamentos de ${nomeMes(mes)}` }),
-          listaDoMes(itens, redesenhar))),
-      el('div', { class: 'duas-colunas-largas' },
-        el('section', { class: 'caixa', 'aria-labelledby': 'titulo-planejados' },
-          el('h2', { id: 'titulo-planejados', text: `Planejados (próximos ${DIAS_PLANEJADOS} dias)` }),
-          proximos.length ? el('ul', { class: 'lista-lancamentos' }, proximos.slice(0, 12).map(i => linhaItem(i, redesenhar)))
-            : el('p', { class: 'vazio', text: 'Nada planejado. Ao lançar com data futura, marque "Ainda vai acontecer".' }),
-          proximos.length ? el('p', { class: 'dica', text: `Saídas planejadas: ${somaTipo('saida')} · Entradas planejadas: ${somaTipo('entrada')} · Para guardar: ${somaTipo('poupanca')}` }) : null),
-        el('section', { class: 'caixa', 'aria-labelledby': 'titulo-categorias' },
-          el('h2', { id: 'titulo-categorias', text: 'Para onde foi o dinheiro' }),
-          paraOndeFoi(itens, redesenhar))),
+        el('div', { class: 'coluna-pilha' },
+          el('section', { class: 'caixa', 'aria-labelledby': 'titulo-categorias' },
+            el('h2', { id: 'titulo-categorias', text: 'Para onde foi o dinheiro' }),
+            paraOndeFoi(itens, redesenhar)),
+          (() => {
+            const d = el('details', { class: 'caixa lancamentos-mes', open: estado.lancAbertos },
+              el('summary', {}, el('h2', { id: 'titulo-lancamentos', text: `Lançamentos de ${nomeMes(mes)} (${itens.length})` })),
+              listaDoMes(itens, redesenhar));
+            d.addEventListener('toggle', () => { estado.lancAbertos = d.open; });
+            return d;
+          })())),
       secaoAssinaturas,
     ];
   }

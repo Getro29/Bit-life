@@ -1047,3 +1047,12 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
 .briefing-versiculo { margin: 14px 0 0; padding: 10px 14px; border-left: 4px solid var(--primaria); background: var(--superficie-2); }
 .briefing-versiculo p { margin: 0 0 4px; font-style: italic; }
 .briefing-versiculo cite { font-size: .8rem; font-weight: 700; font-style: normal; color: var(--primaria); }
+
+/* Finanças: gráfico em cima, lançamentos do mês recolhidos embaixo */
+.coluna-pilha { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.lancamentos-mes > summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+.lancamentos-mes > summary::-webkit-details-marker { display: none; }
+.lancamentos-mes > summary::before { content: "▸"; font-weight: 800; transition: transform .15s; }
+.lancamentos-mes[open] > summary::before { transform: rotate(90deg); }
+.lancamentos-mes > summary h2 { margin: 0; }
+.lancamentos-mes[open] > summary { margin-bottom: 12px; }
