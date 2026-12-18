@@ -435,7 +435,6 @@ App.financeiro = (() => {
     const mes = estado.mes;
     const itens = doMes(mes).sort((a, b) => a.data.localeCompare(b.data));
     const t = totais(itens);
-    const geral = saldoGeral();
     const projetado = centavos(t.saldo + t.previsto_entradas - t.previsto_saidas - t.previsto_poupanca);
     const hoje = App.hoje();
     const f = formulario(null, async (item, repetir) => {
@@ -465,8 +464,7 @@ App.financeiro = (() => {
         numero('Saiu no mês', brl(t.saidas), 'negativo'),
         numero('Guardado no mês', brl(t.poupanca)),
         numero('Saldo do mês', brl(t.saldo), t.saldo < 0 ? 'negativo' : ''),
-        numero('Saldo previsto no fim do mês', brl(projetado), projetado < 0 ? 'negativo' : ''),
-        numero('Caixa total (tudo já feito)', brl(geral), geral < 0 ? 'negativo' : 'destaque')),
+        numero('Saldo previsto no fim do mês', brl(projetado), projetado < 0 ? 'negativo' : '')),
       el('div', { class: 'duas-colunas-largas' },
         el('section', { class: 'caixa', 'aria-labelledby': 'titulo-novo-lanc' },
           el('h2', { id: 'titulo-novo-lanc', text: 'Novo lançamento' }),
