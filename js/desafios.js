@@ -61,8 +61,9 @@ App.desafios = (() => {
       if (/^#{1,6}\s/.test(t)) secao = '';
       if (secao && !t) continue;
       if (secao === 'lista') {
-        const m = t.match(/^[-*]\s+(?:\[[ xX]\]\s+)?(.+?)(?:\s+\((\d{4})\))?$/);
-        if (m) { lista.push({ titulo: m[1].trim(), ano: m[2] || null }); continue; }
+        const [cab, autor, capa] = t.split(/\s+\|\s+/);
+        const m = cab.match(/^[-*]\s+(?:\[[ xX]\]\s+)?(.+?)(?:\s+\((\d{4})\))?$/);
+        if (m) { lista.push({ titulo: m[1].trim(), ano: m[2] || null, autor: autor && autor.trim() !== '-' ? autor.trim() : null, capa: C().urlSegura(capa?.trim()) || null }); continue; }
       }
       if (secao === 'placar' && t.startsWith('|')) {
         const c = t.replace(/^\||\|$/g, '').split('|').map(x => x.trim());
@@ -80,7 +81,8 @@ App.desafios = (() => {
   function montarCorpo(lista, participantes, outras = []) {
     const limpo = s => String(s ?? '').replace(/\|/g, '/');
     const partes = [];
-    if (lista.length) partes.push(['## Lista', '', ...lista.map(f => `- ${limpo(f.titulo)}${f.ano ? ` (${f.ano})` : ''}`)].join('\n'));
+    const extra = f => (f.autor || f.capa ? ` | ${limpo(f.autor || '-')}${f.capa ? ` | ${f.capa}` : ''}` : '');
+    if (lista.length) partes.push(['## Lista', '', ...lista.map(f => `- ${limpo(f.titulo)}${f.ano ? ` (${f.ano})` : ''}${extra(f)}`)].join('\n'));
     if (participantes.length) {
       partes.push(['## Placar', '', CABECALHO, '|---|---|---|---:|---:|---|---|',
         ...participantes.map(p => `| ${limpo(p.nome)} | ${p.comecou || ''} | ${p.terminou || ''} | ${p.dias ?? ''} | ${p.vistos || ''} | ${p.ultimo || ''} | ${p.id} |`)].join('\n'));
@@ -176,7 +178,7 @@ App.desafios = (() => {
       v: 1, t: 'desafio', cod: m.codigo, titulo: m.titulo, modo: d.modo, cat: m.categoria, obra: m.obra || null, autor: m.autor || null,
       ano: m.ano || null, capa: C().urlSegura(m.capa) || null, inicio: m.inicio, prazo: m.prazo, criador: m.criador || null,
       ...(d.modo === 'meta' ? { alvo: d.alvo } : {}),
-      lista: d.lista.slice(0, MAX_LISTA).map(f => [f.titulo, f.ano]),
+      lista: d.lista.slice(0, MAX_LISTA).map(f => (f.autor || f.capa ? [f.titulo, f.ano, f.autor || null, C().urlSegura(f.capa) || null] : [f.titulo, f.ano])),
       p: linhas.map(p => [p.id, p.nome, p.comecou, p.terminou, p.vistos, p.ultimo]),
     };
   }
@@ -193,7 +195,8 @@ App.desafios = (() => {
       const modo = modoDe(c.modo);
       const obra = modo === 'corrida' ? L(c.obra) : null;
       const lista = porQuantidade(modo) ? (Array.isArray(c.lista) ? c.lista : []).slice(0, MAX_LISTA)
-        .map(f => ({ titulo: L(Array.isArray(f) ? f[0] : ''), ano: /^\d{4}$/.test(String(Array.isArray(f) ? f[1] : '')) ? String(f[1]) : null }))
+        .map(f => ({ titulo: L(Array.isArray(f) ? f[0] : ''), ano: /^\d{4}$/.test(String(Array.isArray(f) ? f[1] : '')) ? String(f[1]) : null,
+          autor: Array.isArray(f) ? L(f[2], 80) || null : null, capa: Array.isArray(f) ? C().urlSegura(f[3]) || null : null }))
         .filter(f => f.titulo) : [];
       if (modo === 'corrida' ? !obra : modo === 'lista' && !lista.length) return null;
       const participantes = (Array.isArray(c.p) ? c.p : []).slice(0, MAX_PARTICIPANTES).filter(Array.isArray)
@@ -273,8 +276,8 @@ App.desafios = (() => {
     App.emLote = true;
     try {
       for (const f of faltam) {
-        await App.store.criar('Livros', f.titulo, { tipo: 'livro', titulo: f.titulo, autor: null, status: 'quero-ler', nota: null, paginas: null,
-          inicio: null, fim: null, tags: [], ano: f.ano ? Number(f.ano) : null, capa: null }, '');
+        await App.store.criar('Livros', f.titulo, { tipo: 'livro', titulo: f.titulo, autor: f.autor || null, status: 'quero-ler', nota: null, paginas: f.paginas || null,
+          inicio: null, fim: null, tags: [], ano: f.ano ? Number(f.ano) : null, capa: f.capa || null, isbn: f.isbn || null }, '');
       }
     } finally { App.emLote = false; App.emit('dados'); }
   }
@@ -320,6 +323,57 @@ App.desafios = (() => {
   }
   const d0 = doc => info(App.store.obter(doc.caminho) || doc);
 
+  // Grava uma nova lista no desafio (mantém o placar) e põe os livros novos em "Quero ler".
+  async function gravarLista(doc, mudar) {
+    await App.store.alterar(doc.caminho, atual => {
+      const x = info(atual);
+      return { meta: atual.meta, corpo: montarCorpo(mudar(x.lista).slice(0, MAX_LISTA), [instantaneo(euLinha(x)), ...x.outros], x.outras) };
+    });
+  }
+
+  // "+ Adicionar livro": busca no catálogo (Google Books / Open Library) e traz capa, autor e ano.
+  function adicionarLivro(d) {
+    if (d.lista.length >= MAX_LISTA) { App.toast(`No máximo ${MAX_LISTA} livros na lista.`, 'erro'); return; }
+    App.catalogo.dialogoBusca('livro', '', async r => {
+      const ano = /^\d{4}$/.test(String(r.ano)) ? String(r.ano) : null;
+      const f = { titulo: C().limitar(r.titulo).replace(/\|/g, '/'), ano, autor: C().limitar(r.autor, 80).replace(/\|/g, '/') || null,
+        capa: C().urlSegura(r.capa) || null, paginas: r.paginas || null, isbn: r.isbn || null };
+      if (!f.titulo) return;
+      if (d.lista.some(x => chave(x.titulo) === chave(f.titulo))) { App.toast('Esse livro já está na lista.'); return; }
+      const ok = await App.tentar(async () => {
+        await gravarLista(d.doc, l => [...l, { titulo: f.titulo, ano, autor: f.autor, capa: f.capa }]);
+        // Se eu já tenho o livro sem capa, aproveita a capa achada.
+        const meu = App.livros.todos().find(x => chave(nomeObra(x)) === chave(f.titulo));
+        if (meu && !meu.meta.capa && f.capa) await App.store.gravar(meu.caminho, { ...meu.meta, capa: f.capa, autor: meu.meta.autor || f.autor }, meu.corpo);
+        else await prepararLivros([f]);
+        return true;
+      }, 'Não foi possível adicionar o livro');
+      if (ok) App.toast(`"${f.titulo}" entrou na lista e em Leitura → Quero ler.`);
+    });
+  }
+
+  async function tirarDaLista(d, f) {
+    if (!App.confirmar(`Tirar "${f.titulo}" da lista do desafio? O livro continua na sua Leitura.`)) return;
+    await App.tentar(() => gravarLista(d.doc, l => l.filter(x => chave(x.titulo) !== chave(f.titulo))).then(() => true), 'Não foi possível tirar o livro');
+  }
+
+  // Estante com capas, igual à aba Livros. Capa: a da lista; se não tiver, a do meu livro.
+  function estanteDesafio(d, eu, editavel) {
+    const meus = new Map(App.store.conectado?.() !== false ? App.livros.todos().map(x => [chave(nomeObra(x)), x]) : []);
+    return el('ul', { class: 'estante estante-desafio' }, d.lista.map(f => {
+      const meu = meus.get(chave(f.titulo));
+      const lido = eu?.contados?.has(chave(f.titulo));
+      return el('li', { class: 'livro-desafio' + (lido ? ' lido' : '') },
+        el('div', { class: 'obra' },
+          App.catalogo.capa(f.capa || meu?.meta?.capa, f.titulo),
+          el('strong', { text: f.titulo }),
+          el('span', { class: 'autor', text: [f.autor || meu?.meta?.autor, f.ano].filter(Boolean).join(' · ') }),
+          lido ? el('span', { class: 'selo ok' }, App.icone('check'), ' lido') : meu?.meta?.status === 'lendo' ? el('span', { class: 'selo info', text: 'lendo' }) : null),
+        editavel ? el('button', { type: 'button', class: 'icone tirar-livro', 'aria-label': `Tirar ${f.titulo} da lista`, title: 'Tirar da lista',
+          onclick: () => tirarDaLista(d, f) }, App.icone('fechar')) : null);
+    }));
+  }
+
   // Editar a lista de livros de uma meta de leitura (um por linha).
   function editarLista(d) {
     const caixa = el('textarea', { rows: 12, value: d.lista.map(f => `${f.titulo}${f.ano ? ` (${f.ano})` : ''}`).join('\n'),
@@ -328,7 +382,8 @@ App.desafios = (() => {
       const vistos = new Set();
       const lista = caixa.value.split('\n').map(l => l.trim().match(/^(.+?)(?:\s*\((\d{4})\))?$/)).filter(Boolean)
         .map(m => ({ titulo: C().limitar(m[1]).replace(/\|/g, '/'), ano: m[2] || null }))
-        .filter(f => f.titulo && !vistos.has(chave(f.titulo)) && vistos.add(chave(f.titulo)));
+        .filter(f => f.titulo && !vistos.has(chave(f.titulo)) && vistos.add(chave(f.titulo)))
+        .map(f => { const antes = d.lista.find(x => chave(x.titulo) === chave(f.titulo)); return antes ? { ...antes, ano: f.ano || antes.ano } : f; });
       if (lista.length > MAX_LISTA) { App.toast(`No máximo ${MAX_LISTA} livros na lista.`, 'erro'); return; }
       const ok = await App.tentar(async () => {
         await App.store.alterar(d.doc.caminho, atual => {
@@ -419,7 +474,8 @@ App.desafios = (() => {
       if (mt) {
         const vistos = new Set();
         const lista = [
-          ...marcasLivros.filter(x => x.caixa.checked).map(({ d }) => ({ titulo: nomeObra(d).replace(/\|/g, '/'), ano: /^\d{4}$/.test(String(d.meta.ano)) ? String(d.meta.ano) : null })),
+          ...marcasLivros.filter(x => x.caixa.checked).map(({ d }) => ({ titulo: nomeObra(d).replace(/\|/g, '/'), ano: /^\d{4}$/.test(String(d.meta.ano)) ? String(d.meta.ano) : null,
+            autor: d.meta.autor ? C().limitar(d.meta.autor, 80).replace(/\|/g, '/') : null, capa: C().urlSegura(d.meta.capa) || null })),
           ...extrasLivros.value.split('\n').map(l => l.trim().match(/^(.+?)(?:\s*\((\d{4})\))?$/)).filter(Boolean)
             .map(m => ({ titulo: C().limitar(m[1]).replace(/\|/g, '/'), ano: m[2] || null })),
         ].filter(f => f.titulo && !vistos.has(chave(f.titulo)) && vistos.add(chave(f.titulo)));
@@ -556,15 +612,20 @@ App.desafios = (() => {
           modo === 'meta' ? el('div', { class: 'desafio-barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': d.alvo, 'aria-valuenow': eu.vistos,
             'aria-label': 'Progresso da meta' }, el('span', { style: `width:${Math.min(100, Math.round(eu.vistos / d.alvo * 100))}%` })) : null)),
       tabela(linhas, modo, modo === 'meta' ? d.alvo : d.lista.length),
-      (modo === 'lista' || (modo === 'meta' && d.lista.length)) ? el('details', { open: modo === 'meta' || null },
-        el('summary', { text: modo === 'meta' ? `Lista de livros (${d.lista.filter(f => eu.contados?.has(chave(f.titulo))).length} de ${d.lista.length} lidos)` : 'Ver a lista' }),
+      modo === 'meta' ? el('section', { class: 'desafio-estante' },
+        el('div', { class: 'desafio-estante-topo' },
+          el('h3', { text: d.lista.length ? `Livros da lista (${d.lista.filter(f => eu.contados?.has(chave(f.titulo))).length} de ${d.lista.length} lidos)` : 'Livros da lista' }),
+          !fim ? el('button', { type: 'button', onclick: () => adicionarLivro(d) }, '+ Adicionar livro') : null),
+        d.lista.length ? estanteDesafio(d, eu, !fim) : el('p', { class: 'vazio', text: 'Nenhum livro ainda. Clique em "+ Adicionar livro" para buscar pelo nome e trazer a capa.' })) : null,
+      modo === 'lista' ? el('details', {},
+        el('summary', { text: 'Ver a lista' }),
         el('ul', { class: 'desafio-lista' }, d.lista.map(f => {
           const ok = eu.contados?.has(chave(f.titulo));
           return el('li', { class: ok ? 'ok' : null }, ok ? App.icone('check') : null, `${f.titulo}${f.ano ? ` (${f.ano})` : ''}`, ok ? el('span', { class: 'sr', text: modo === 'meta' ? ' (lido)' : ' (visto)' }) : null);
         }))) : null,
       el('div', { class: 'acoes' },
         el('button', { type: 'button', onclick: () => compartilhar(d.doc) }, App.icone('compartilhar'), modo === 'meta' ? ' Compartilhar lista e placar' : ' Mandar link do placar'),
-        modo === 'meta' && !fim ? el('button', { type: 'button', class: 'secundario', onclick: () => editarLista(d) }, App.icone('livro'), d.lista.length ? ' Editar lista de livros' : ' Montar lista de livros') : null,
+        modo === 'meta' && !fim ? el('button', { type: 'button', class: 'secundario', onclick: () => editarLista(d) }, App.icone('livro'), ' Editar lista em texto') : null,
         el('span', { class: 'espaco' }),
         el('button', { type: 'button', class: 'secundario', onclick: excluir, 'aria-label': `Excluir desafio ${m.titulo || d.doc.nome}` }, App.icone('lixeira'), ' Excluir')));
   }
@@ -662,8 +723,10 @@ App.desafios = (() => {
           acao)),
       el('section', { class: 'caixa', 'aria-labelledby': 'convite-placar' }, el('h2', { id: 'convite-placar', text: 'Placar' }),
         linhas.length ? tabela(linhas, p.modo, p.modo === 'meta' ? p.alvo : p.lista.length) : el('p', { class: 'vazio', text: 'Ninguém no placar ainda.' }),
-        (p.modo === 'lista' || (p.modo === 'meta' && p.lista.length)) ? el('details', { open: p.modo === 'meta' || null },
-          el('summary', { text: p.modo === 'meta' ? `Livros da lista (${p.lista.length})` : 'Ver a lista' }),
+        p.modo === 'meta' && p.lista.length ? el('section', { class: 'desafio-estante' }, el('h3', { text: `Livros da lista (${p.lista.length})` }),
+          estanteDesafio({ lista: p.lista }, null, false)) : null,
+        p.modo === 'lista' ? el('details', {},
+          el('summary', { text: 'Ver a lista' }),
           el('ul', { class: 'desafio-lista' }, p.lista.map(f => el('li', { text: `${f.titulo}${f.ano ? ` (${f.ano})` : ''}` })))) : null),
       conectado ? null : el('section', { class: 'caixa convite' },
         el('h2', { text: 'O que é o Bit-life' }),

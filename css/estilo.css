@@ -1074,3 +1074,11 @@ body.arrastando-desejo .desejo-capa img { pointer-events: none; }
 .desafio-barra { height: 10px; border: 2px solid var(--contorno); background: var(--superficie-2); margin-top: 6px; max-width: 360px; }
 .desafio-barra span { display: block; height: 100%; background: var(--primaria); transition: width .4s ease; }
 @media (prefers-reduced-motion: reduce) { .desafio-barra span { transition: none; } }
+.desafio-estante { margin-top: 12px; }
+.desafio-estante-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.desafio-estante-topo h3 { margin: 0; }
+.estante-desafio { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.livro-desafio { position: relative; }
+.livro-desafio.lido .obra { border-color: var(--sucesso, var(--primaria)); }
+.livro-desafio .tirar-livro { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; background: var(--superficie); border: 2px solid var(--contorno); border-radius: 50%; }
+.livro-desafio .tirar-livro .ico { width: 14px; height: 14px; }
