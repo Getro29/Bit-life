@@ -92,10 +92,38 @@ App.desafios = (() => {
     return partes.join('\n\n') + '\n';
   }
 
+  // Meta de leitura: cada pessoa tem a própria lista. As dos amigos ficam no arquivo em seções
+  // "## Lista de <nome> (p-xxxx)", que lerCorpo deixa em "outras" e são lidas/escritas aqui.
+  const CAB_OUTRA = /^## Lista de (.*) \((p-[a-z0-9]{1,16})\)\s*$/i;
+  function lerItemLista(t) {
+    const [cab, autor, capa] = t.split(/\s+\|\s+/);
+    const m = cab.match(/^[-*]\s+(?:\[[ xX]\]\s+)?(.+?)(?:\s+\((\d{4})\))?$/);
+    return m ? { titulo: m[1].trim(), ano: m[2] || null, autor: autor && autor.trim() !== '-' ? autor.trim() : null, capa: C().urlSegura(capa?.trim()) || null } : null;
+  }
+  function separarOutras(outras) {
+    const listas = new Map(); const resto = []; let atual = null;
+    for (const l of outras) {
+      const h = l.trim().match(CAB_OUTRA);
+      if (h) { atual = { nome: h[1].trim(), lista: [] }; listas.set(h[2], atual); continue; }
+      if (/^#{1,6}\s/.test(l.trim())) atual = null;
+      if (atual) { const f = lerItemLista(l.trim()); if (f) atual.lista.push(f); continue; }
+      resto.push(l);
+    }
+    return { listas, resto };
+  }
+  function juntarOutras(resto, listas) {
+    const limpo = s => String(s ?? '').replace(/\|/g, '/');
+    const extra = f => (f.autor || f.capa ? ` | ${limpo(f.autor || '-')}${f.capa ? ` | ${f.capa}` : ''}` : '');
+    const blocos = [...listas].filter(([, x]) => x.lista.length).map(([id, x]) =>
+      [`## Lista de ${limpo(x.nome).replace(/[()]/g, '')} (${id})`, '', ...x.lista.map(f => `- ${limpo(f.titulo)}${f.ano ? ` (${f.ano})` : ''}${extra(f)}`), ''].join('\n'));
+    return [...resto, ...blocos.flatMap(b => ['', ...b.split('\n')])];
+  }
+
   function info(doc) {
     const m = doc.meta || {};
     const { lista, participantes, outras } = lerCorpo(doc.corpo);
-    return { doc, m, modo: modoDe(m.modo), alvo: alvoDe(m.alvo), lista, outros: participantes.filter(p => p.id !== m.eu), outras };
+    const { listas, resto } = separarOutras(outras);
+    return { doc, m, modo: modoDe(m.modo), alvo: alvoDe(m.alvo), lista, outros: participantes.filter(p => p.id !== m.eu), outras, listasOutros: listas, resto };
   }
 
   // ---------------- o meu resultado (calculado dos meus livros/filmes) ----------------
@@ -171,6 +199,7 @@ App.desafios = (() => {
   const vitorias = () => vencidos().length;
 
   // ---------------- link ----------------
+  const itemPacote = f => (f.autor || f.capa ? [f.titulo, f.ano, f.autor || null, C().urlSegura(f.capa) || null] : [f.titulo, f.ano]);
   function pacote(d) {
     const m = d.m;
     const linhas = [euLinha(d), ...d.outros].slice(0, MAX_PARTICIPANTES);
@@ -178,15 +207,17 @@ App.desafios = (() => {
       v: 1, t: 'desafio', cod: m.codigo, titulo: m.titulo, modo: d.modo, cat: m.categoria, obra: m.obra || null, autor: m.autor || null,
       ano: m.ano || null, capa: C().urlSegura(m.capa) || null, inicio: m.inicio, prazo: m.prazo, criador: m.criador || null,
       ...(d.modo === 'meta' ? { alvo: d.alvo } : {}),
-      lista: d.lista.slice(0, MAX_LISTA).map(f => (f.autor || f.capa ? [f.titulo, f.ano, f.autor || null, C().urlSegura(f.capa) || null] : [f.titulo, f.ano])),
+      lista: d.lista.slice(0, MAX_LISTA).map(itemPacote),
       p: linhas.map(p => [p.id, p.nome, p.comecou, p.terminou, p.vistos, p.ultimo]),
+      ...(d.modo === 'meta' ? { de: m.eu, nomeDe: nomePerfil() || null,
+        listas: [...(d.listasOutros || [])].slice(0, MAX_PARTICIPANTES).map(([id, x]) => [id, x.nome, x.lista.slice(0, MAX_LISTA).map(itemPacote)]) } : {}),
     };
   }
   const link = doc => `${location.origin}${location.pathname}#/desafio?d=${C().codificar(pacote(info(doc)))}`;
 
   function lerPacote() {
     const bruto = new URLSearchParams(location.hash.split('?')[1] || '').get('d');
-    if (!bruto || bruto.length > 16000) return null;
+    if (!bruto || bruto.length > 200000) return null;
     try {
       const c = C().decodificar(bruto);
       if (!c || c.v !== 1 || c.t !== 'desafio' || !/^d-[a-z0-9]{4,16}$/.test(String(c.cod))) return null;
@@ -194,15 +225,24 @@ App.desafios = (() => {
       const L = (t, n) => C().limitar(t, n).replace(/\|/g, '/');
       const modo = modoDe(c.modo);
       const obra = modo === 'corrida' ? L(c.obra) : null;
-      const lista = porQuantidade(modo) ? (Array.isArray(c.lista) ? c.lista : []).slice(0, MAX_LISTA)
+      const lerLista = arr => (Array.isArray(arr) ? arr : []).slice(0, MAX_LISTA)
         .map(f => ({ titulo: L(Array.isArray(f) ? f[0] : ''), ano: /^\d{4}$/.test(String(Array.isArray(f) ? f[1] : '')) ? String(f[1]) : null,
           autor: Array.isArray(f) ? L(f[2], 80) || null : null, capa: Array.isArray(f) ? C().urlSegura(f[3]) || null : null }))
-        .filter(f => f.titulo) : [];
+        .filter(f => f.titulo);
+      const lista = porQuantidade(modo) ? lerLista(c.lista) : [];
+      const de = ID.test(String(c.de)) ? String(c.de) : null;
+      const listas = new Map();
+      if (modo === 'meta') {
+        for (const x of (Array.isArray(c.listas) ? c.listas : []).slice(0, MAX_PARTICIPANTES)) {
+          if (Array.isArray(x) && ID.test(String(x[0]))) listas.set(String(x[0]), { nome: L(x[1], 40) || 'Amigo', lista: lerLista(x[2]) });
+        }
+      }
       if (modo === 'corrida' ? !obra : modo === 'lista' && !lista.length) return null;
       const participantes = (Array.isArray(c.p) ? c.p : []).slice(0, MAX_PARTICIPANTES).filter(Array.isArray)
         .map(x => linha({ id: x[0], nome: x[1], comecou: x[2], terminou: x[3], vistos: x[4], ultimo: x[5] })).filter(x => x.id);
       return {
-        codigo: String(c.cod), modo, obra, lista, participantes, alvo: alvoDe(c.alvo),
+        codigo: String(c.cod), modo, obra, lista, participantes, alvo: alvoDe(c.alvo), de, listas,
+        nomeDe: L(c.nomeDe, 40) || (de && participantes.find(x => x.id === de)?.nome) || L(c.criador, 40) || 'Amigo',
         titulo: L(c.titulo) || tituloPadrao(modo, obra, { alvo: c.alvo, inicio: c.inicio }),
         categoria: modo === 'lista' ? 'filme' : modo === 'meta' ? 'livro' : (['livro', 'serie', 'anime'].includes(c.cat) ? c.cat : 'livro'),
         autor: L(c.autor, 80) || null, ano: /^\d{4}$/.test(String(c.ano)) ? Number(c.ano) : null,
@@ -229,6 +269,129 @@ App.desafios = (() => {
       : 'Quem abrir vê o desafio e o placar (nomes, datas e quantos filmes cada um viu). Nada mais da sua pasta vai junto.');
     sincronizarMinhaLinha(d);
     await envio;
+  }
+
+  // ---------------- arte "Essa é minha lista" ----------------
+  // Imagem 1080x1350 (formato de post) com as capas da minha lista. As capas passam pelo servidor
+  // do Bit-life só para o navegador poder desenhá-las (sem isso o canvas fica bloqueado).
+  const URL_IMAGEM = 'https://preco-carta.getrocalebe2908.workers.dev/?imagem=';
+  function carregarCapa(url) {
+    return new Promise(res => {
+      if (!url) { res(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => res(img); img.onerror = () => res(null);
+      img.src = URL_IMAGEM + encodeURIComponent(url);
+      setTimeout(() => res(null), 12000);
+    });
+  }
+  function quebrar(ctx, texto, largura, maxLinhas) {
+    const palavras = String(texto).split(/\s+/); const linhas = []; let atual = '';
+    for (const p of palavras) {
+      const t = atual ? `${atual} ${p}` : p;
+      if (ctx.measureText(t).width <= largura || !atual) atual = t; else { linhas.push(atual); atual = p; }
+    }
+    if (atual) linhas.push(atual);
+    if (linhas.length > maxLinhas) { linhas.length = maxLinhas; linhas[maxLinhas - 1] = linhas[maxLinhas - 1].replace(/\s*\S*$/, '…'); }
+    return linhas;
+  }
+  async function desenharArte(d) {
+    const css = getComputedStyle(document.documentElement);
+    const cor = (v, r) => css.getPropertyValue(v).trim() || r;
+    const primaria = cor('--c-base', cor('--primaria', '#e11d48'));
+    const W = 1080; const H = 1350;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const fonte = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+    ctx.fillStyle = '#0b0b0b'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = primaria; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14);
+    ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top';
+    ctx.font = `800 82px ${fonte}`; ctx.fillText('Essa é minha lista', 70, 70);
+    ctx.fillStyle = primaria; ctx.font = `700 40px ${fonte}`;
+    ctx.fillText(quebrar(ctx, d.m.titulo || 'Desafio de leitura', W - 140, 1)[0], 70, 172);
+    ctx.fillStyle = '#bdbdbd'; ctx.font = `500 32px ${fonte}`;
+    const eu = euLinha(d);
+    ctx.fillText(`${nomePerfil() || 'Eu'} · meta de ${plural(d.alvo, 'livro', 'livros')} · ${eu.vistos} lido${eu.vistos === 1 ? '' : 's'}`, 70, 226);
+
+    const livros = d.lista.slice(0, 20);
+    const n = Math.max(1, livros.length);
+    const cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+    const linhas = Math.ceil(n / cols);
+    const topo = 300; const base = H - 120; const gap = 26;
+    const largMax = (W - 140 - gap * (cols - 1)) / cols;
+    const altMax = (base - topo - gap * (linhas - 1)) / linhas;
+    const cw = Math.min(largMax, altMax / 1.5); const ch = cw * 1.5;
+    const x0 = (W - (cols * cw + gap * (cols - 1))) / 2;
+    const imgs = await Promise.all(livros.map(f => carregarCapa(f.capa || App.livros.todos().find(x => chave(nomeObra(x)) === chave(f.titulo))?.meta?.capa)));
+    livros.forEach((f, i) => {
+      const x = x0 + (i % cols) * (cw + gap); const y = topo + Math.floor(i / cols) * (ch + gap);
+      const img = imgs[i];
+      ctx.save();
+      ctx.fillStyle = '#222'; ctx.fillRect(x, y, cw, ch);
+      if (img) {
+        const r = Math.max(cw / img.width, ch / img.height); const iw = img.width * r; const ih = img.height * r;
+        ctx.beginPath(); ctx.rect(x, y, cw, ch); ctx.clip();
+        ctx.drawImage(img, x + (cw - iw) / 2, y + (ch - ih) / 2, iw, ih);
+      } else {
+        ctx.fillStyle = primaria; ctx.fillRect(x, y, cw, ch);
+        ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(cw / 9)}px ${fonte}`;
+        quebrar(ctx, f.titulo, cw - 24, 5).forEach((l, k) => ctx.fillText(l, x + 12, y + 14 + k * cw / 7.5));
+        if (f.autor) { ctx.font = `500 ${Math.round(cw / 13)}px ${fonte}`; ctx.fillText(quebrar(ctx, f.autor, cw - 24, 1)[0], x + 12, y + ch - cw / 9); }
+      }
+      ctx.restore();
+      if (eu.contados?.has(chave(f.titulo))) {
+        const r = Math.max(18, cw / 9);
+        ctx.fillStyle = primaria; ctx.beginPath(); ctx.arc(x + cw - r - 8, y + r + 8, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = r / 4; ctx.beginPath();
+        ctx.moveTo(x + cw - r * 1.5 - 8, y + r + 8); ctx.lineTo(x + cw - r - 10, y + r * 1.45 + 8); ctx.lineTo(x + cw - r * 0.45 - 8, y + r * 0.6 + 8); ctx.stroke();
+      }
+    });
+    if (!d.lista.length) { ctx.fillStyle = '#bdbdbd'; ctx.font = `500 40px ${fonte}`; ctx.fillText('Lista ainda vazia.', 70, topo + 40); }
+    if (d.lista.length > livros.length) { ctx.fillStyle = '#bdbdbd'; ctx.font = `500 30px ${fonte}`; ctx.fillText(`+ ${d.lista.length - livros.length} livros`, 70, base + 8); }
+    ctx.fillStyle = '#ffffff'; ctx.font = `700 34px ${fonte}`; ctx.textAlign = 'right';
+    ctx.fillText('Bit-life', W - 70, H - 80); ctx.textAlign = 'left';
+    return new Promise(res => cv.toBlob(b => res({ blob: b, url: b ? URL.createObjectURL(b) : null }), 'image/png'));
+  }
+
+  async function compartilharArte(d) {
+    if (!nomePerfil()) {
+      App.toast('Ponha seu nome no Perfil antes: é ele que aparece no placar e na arte.', 'erro');
+      App.perfil.editar();
+      return;
+    }
+    const previa = el('div', { class: 'arte-previa' }, el('p', { class: 'dica', text: 'Montando a arte com as capas…' }));
+    const url = link(d.doc);
+    const texto = frase(d);
+    let arquivo = null;
+    const baixar = () => { if (!arquivo) return; const a = el('a', { href: arquivo.url, download: 'minha-lista.png' }); document.body.append(a); a.click(); a.remove(); };
+    const enviarImagem = async () => {
+      if (!arquivo) return;
+      const f = new File([arquivo.blob], 'minha-lista.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [f] })) {
+        try { await navigator.share({ files: [f], title: 'Essa é minha lista', text: `${texto}\n${url}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      baixar();
+      try { await navigator.clipboard.writeText(url); } catch { /* sem permissão */ }
+      App.toast('Imagem baixada e link copiado. Mande os dois na conversa.');
+    };
+    const btImagem = el('button', { type: 'button', disabled: true, onclick: enviarImagem }, App.icone('compartilhar'), ' Compartilhar imagem');
+    const btBaixar = el('button', { type: 'button', class: 'secundario', disabled: true, text: 'Baixar imagem', onclick: baixar });
+    const dlg = App.dialogo('Essa é minha lista', el('div', {}, previa,
+      el('p', { class: 'dica', text: 'A imagem leva as capas da sua lista. O link (botão "Mandar link") leva o desafio, as listas e o placar; quem abrir pode entrar e montar a própria lista.' })), [
+      el('button', { type: 'button', class: 'secundario', onclick: () => { dlg.close(); compartilhar(d.doc); } }, 'Mandar link'),
+      el('span', { class: 'espaco' }), btBaixar, btImagem,
+    ]);
+    dlg.classList.add('grande');
+    dlg.addEventListener('close', () => { if (arquivo?.url) setTimeout(() => URL.revokeObjectURL(arquivo.url), 60000); });
+    try {
+      arquivo = await desenharArte(d);
+      if (!arquivo?.blob) throw new Error('sem imagem');
+      previa.replaceChildren(el('img', { src: arquivo.url, alt: `Arte "Essa é minha lista" com ${plural(d.lista.length, 'livro', 'livros')}` }));
+      btImagem.disabled = false; btBaixar.disabled = false;
+    } catch (e) {
+      console.error(e);
+      previa.replaceChildren(el('p', { class: 'aviso', text: 'Não consegui montar a imagem. Use "Mandar link".' }));
+    }
   }
 
   // ---------------- entrar / atualizar ----------------
@@ -294,10 +457,19 @@ App.desafios = (() => {
   async function entrar(p) {
     const meta = metaDesafio(p);
     if (p.modo === 'corrida') meta.arquivo = (await prepararObra(p, meta.entrei))?.caminho || null;
-    else if (p.modo === 'meta') await prepararLivros(p.lista);
-    else await prepararLista(p.lista);
+    else if (p.modo === 'lista') await prepararLista(p.lista);
     const eu = linha({ id: meta.eu, nome: nomePerfil() || 'Você', comecou: meta.entrei });
-    return App.store.criar(PASTA, meta.titulo, meta, montarCorpo(p.lista, [eu, ...p.participantes.filter(x => x.id !== meta.eu)]));
+    const outros = p.participantes.filter(x => x.id !== meta.eu);
+    if (p.modo !== 'meta') return App.store.criar(PASTA, meta.titulo, meta, montarCorpo(p.lista, [eu, ...outros]));
+    return App.store.criar(PASTA, meta.titulo, meta, montarCorpo([], [eu, ...outros], juntarOutras([], listasRecebidas(new Map(), p, meta.eu))));
+  }
+
+  // Listas dos amigos vindas no link: a de quem mandou (sempre a mais nova) e as outras que ele conhece.
+  function listasRecebidas(minhas, p, eu) {
+    const r = new Map(minhas);
+    for (const [id, x] of p.listas || []) if (id !== eu && id !== p.de && (!r.has(id) || x.lista.length >= r.get(id).lista.length)) r.set(id, x);
+    if (p.de && p.de !== eu && p.lista.length) r.set(p.de, { nome: p.nomeDe, lista: p.lista });
+    return r;
   }
 
   // Junta o placar recebido ao meu. Do mesmo participante, fica o resultado mais avançado.
@@ -312,16 +484,11 @@ App.desafios = (() => {
         const velho = por.get(x.id);
         if (!velho || melhor(x, velho, d.modo)) por.set(x.id, x);
       }
-      // Meta de leitura: livros novos da lista de quem mandou o link entram na minha lista.
-      let lista = d.lista;
-      if (d.modo === 'meta') {
-        const tem = new Set(lista.map(f => chave(f.titulo)));
-        lista = [...lista, ...p.lista.filter(f => !tem.has(chave(f.titulo)) && tem.add(chave(f.titulo)))].slice(0, MAX_LISTA);
-      }
-      return { meta: atual.meta, corpo: montarCorpo(lista, [instantaneo(euLinha(d)), ...por.values()], d.outras) };
-    }).then(async r => { if (d0(doc).modo === 'meta') await prepararLivros(p.lista); return r; });
+      // Meta de leitura: a lista de cada amigo fica separada da minha.
+      const outras = d.modo === 'meta' ? juntarOutras(d.resto, listasRecebidas(d.listasOutros, p, d.m.eu)) : d.outras;
+      return { meta: atual.meta, corpo: montarCorpo(d.lista, [instantaneo(euLinha(d)), ...por.values()], outras) };
+    });
   }
-  const d0 = doc => info(App.store.obter(doc.caminho) || doc);
 
   // Grava uma nova lista no desafio (mantém o placar) e põe os livros novos em "Quero ler".
   async function gravarLista(doc, mudar) {
@@ -378,23 +545,62 @@ App.desafios = (() => {
     titulo.focus();
   }
 
+  function editarLivro(d, f) {
+    const autor = el('input', { type: 'text', value: f.autor || '' });
+    const ano = el('input', { type: 'number', min: 0, max: 3000, value: f.ano || '' });
+    const capa = App.catalogo.blocoCapa({ capa: f.capa, titulo: () => f.titulo, tipo: () => 'livro',
+      termo: () => [f.titulo, autor.value].filter(Boolean).join(' '),
+      aoEscolher: r => { if (!autor.value && r.autor) autor.value = r.autor; if (!ano.value && r.ano) ano.value = r.ano; } });
+    const salvar = async () => {
+      const novo = { titulo: f.titulo, autor: C().limitar(autor.value.trim(), 80).replace(/\|/g, '/') || null,
+        ano: /^\d{4}$/.test(ano.value) ? ano.value : null, capa: C().urlSegura(capa.valor()) || null };
+      const ok = await App.tentar(async () => {
+        await gravarLista(d.doc, l => l.map(x => (chave(x.titulo) === chave(f.titulo) ? novo : x)));
+        const meu = App.livros.todos().find(x => chave(nomeObra(x)) === chave(f.titulo));
+        if (meu && (novo.capa !== (meu.meta.capa || null) || (!meu.meta.autor && novo.autor))) {
+          await App.store.gravar(meu.caminho, { ...meu.meta, capa: novo.capa || meu.meta.capa || null, autor: meu.meta.autor || novo.autor }, meu.corpo);
+        }
+        return true;
+      }, 'Não foi possível salvar o livro');
+      if (ok) { dlg.close(); App.toast('Livro atualizado.'); }
+    };
+    const dlg = App.dialogo(f.titulo, el('div', { class: 'grade-form' }, capa.no,
+      App.campo('Autor(a)', autor), App.campo('Ano', ano, { voz: false })), [
+      el('span', { class: 'espaco' }),
+      el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
+      el('button', { type: 'button', text: 'Salvar', onclick: salvar }),
+    ]);
+  }
+
+  // Copia um livro da lista de um amigo para a minha.
+  async function copiarDoAmigo(d, f) {
+    if (d.lista.some(x => chave(x.titulo) === chave(f.titulo))) { App.toast('Esse livro já está na sua lista.'); return; }
+    if (d.lista.length >= MAX_LISTA) { App.toast(`No máximo ${MAX_LISTA} livros na lista.`, 'erro'); return; }
+    const ok = await App.tentar(async () => { await gravarLista(d.doc, l => [...l, { ...f }]); await prepararLivros([f]); return true; }, 'Não foi possível copiar');
+    if (ok) App.toast(`"${f.titulo}" entrou na sua lista e em Leitura → Quero ler.`);
+  }
+
   async function tirarDaLista(d, f) {
     if (!App.confirmar(`Tirar "${f.titulo}" da lista do desafio? O livro continua na sua Leitura.`)) return;
     await App.tentar(() => gravarLista(d.doc, l => l.filter(x => chave(x.titulo) !== chave(f.titulo))).then(() => true), 'Não foi possível tirar o livro');
   }
 
   // Estante com capas, igual à aba Livros. Capa: a da lista; se não tiver, a do meu livro.
-  function estanteDesafio(d, eu, editavel) {
+  function estanteDesafio(d, eu, editavel, copiarPara = null) {
     const meus = new Map(App.store.conectado?.() !== false ? App.livros.todos().map(x => [chave(nomeObra(x)), x]) : []);
     return el('ul', { class: 'estante estante-desafio' }, d.lista.map(f => {
       const meu = meus.get(chave(f.titulo));
       const lido = eu?.contados?.has(chave(f.titulo));
-      return el('li', { class: 'livro-desafio' + (lido ? ' lido' : '') },
-        el('div', { class: 'obra' },
+      const corpoObra = [
           App.catalogo.capa(f.capa || meu?.meta?.capa, f.titulo),
           el('strong', { text: f.titulo }),
           el('span', { class: 'autor', text: [f.autor || meu?.meta?.autor, f.ano].filter(Boolean).join(' · ') }),
-          lido ? el('span', { class: 'selo ok' }, App.icone('check'), ' lido') : meu?.meta?.status === 'lendo' ? el('span', { class: 'selo info', text: 'lendo' }) : null),
+          lido ? el('span', { class: 'selo ok' }, App.icone('check'), ' lido') : meu?.meta?.status === 'lendo' ? el('span', { class: 'selo info', text: 'lendo' }) : null];
+      return el('li', { class: 'livro-desafio' + (lido ? ' lido' : '') },
+        editavel ? el('button', { type: 'button', class: 'obra', title: 'Editar capa, autor e ano', onclick: () => editarLivro(d, f) }, ...corpoObra)
+          : el('div', { class: 'obra' }, ...corpoObra),
+        copiarPara ? el('button', { type: 'button', class: 'icone tirar-livro', 'aria-label': `Pôr ${f.titulo} na minha lista`, title: 'Pôr na minha lista',
+          onclick: () => copiarDoAmigo(copiarPara, f) }, '+') : null,
         editavel ? el('button', { type: 'button', class: 'icone tirar-livro', 'aria-label': `Tirar ${f.titulo} da lista`, title: 'Tirar da lista',
           onclick: () => tirarDaLista(d, f) }, App.icone('fechar')) : null);
     }));
@@ -640,9 +846,12 @@ App.desafios = (() => {
       tabela(linhas, modo, modo === 'meta' ? d.alvo : d.lista.length),
       modo === 'meta' ? el('section', { class: 'desafio-estante' },
         el('div', { class: 'desafio-estante-topo' },
-          el('h3', { text: d.lista.length ? `Livros da lista (${d.lista.filter(f => eu.contados?.has(chave(f.titulo))).length} de ${d.lista.length} lidos)` : 'Livros da lista' }),
+          el('h3', { text: d.lista.length ? `Minha lista (${d.lista.filter(f => eu.contados?.has(chave(f.titulo))).length} de ${d.lista.length} lidos)` : 'Minha lista' }),
           !fim ? el('button', { type: 'button', onclick: () => adicionarLivro(d) }, '+ Adicionar livro') : null),
-        d.lista.length ? estanteDesafio(d, eu, !fim) : el('p', { class: 'vazio', text: 'Nenhum livro ainda. Clique em "+ Adicionar livro" para buscar pelo nome e trazer a capa.' })) : null,
+        d.lista.length ? estanteDesafio(d, eu, !fim) : el('p', { class: 'vazio', text: 'Nenhum livro ainda. Clique em "+ Adicionar livro" para escolher os seus. Clique num livro para trocar a capa.' }),
+        ...[...(d.listasOutros || [])].map(([, x]) => el('details', { class: 'lista-amigo' },
+          el('summary', { text: `Lista de ${x.nome} (${plural(x.lista.length, 'livro', 'livros')})` }),
+          estanteDesafio({ lista: x.lista }, null, false, fim ? null : d)))) : null,
       modo === 'lista' ? el('details', {},
         el('summary', { text: 'Ver a lista' }),
         el('ul', { class: 'desafio-lista' }, d.lista.map(f => {
@@ -650,7 +859,7 @@ App.desafios = (() => {
           return el('li', { class: ok ? 'ok' : null }, ok ? App.icone('check') : null, `${f.titulo}${f.ano ? ` (${f.ano})` : ''}`, ok ? el('span', { class: 'sr', text: modo === 'meta' ? ' (lido)' : ' (visto)' }) : null);
         }))) : null,
       el('div', { class: 'acoes' },
-        el('button', { type: 'button', onclick: () => compartilhar(d.doc) }, App.icone('compartilhar'), modo === 'meta' ? ' Compartilhar lista e placar' : ' Mandar link do placar'),
+        el('button', { type: 'button', onclick: () => (modo === 'meta' ? compartilharArte(d) : compartilhar(d.doc)) }, App.icone('compartilhar'), modo === 'meta' ? ' Compartilhar minha lista' : ' Mandar link do placar'),
         modo === 'meta' && !fim ? el('button', { type: 'button', class: 'secundario', onclick: () => editarLista(d) }, App.icone('livro'), ' Editar lista em texto') : null,
         el('span', { class: 'espaco' }),
         el('button', { type: 'button', class: 'secundario', onclick: excluir, 'aria-label': `Excluir desafio ${m.titulo || d.doc.nome}` }, App.icone('lixeira'), ' Excluir')));
@@ -727,7 +936,7 @@ App.desafios = (() => {
           } })
           : el('button', { type: 'button', text: 'Entrar no desafio', onclick: async () => {
             if (await App.tentar(() => entrar(p).then(() => true), 'Não foi possível entrar no desafio')) {
-              App.toast(p.modo === 'meta' ? 'Você entrou. Os livros da lista estão em Leitura → Quero ler.' : p.modo === 'lista' ? 'Você entrou. Os filmes da lista estão em Filmes → Quero ver.' : 'Você entrou. Quando terminar, marque como terminado e mande o link do placar.');
+              App.toast(p.modo === 'meta' ? 'Você entrou. Agora monte a sua lista em "+ Adicionar livro" (dá para copiar livros da lista dos amigos).' : p.modo === 'lista' ? 'Você entrou. Os filmes da lista estão em Filmes → Quero ver.' : 'Você entrou. Quando terminar, marque como terminado e mande o link do placar.');
               ir();
             }
           } }),
@@ -749,8 +958,10 @@ App.desafios = (() => {
           acao)),
       el('section', { class: 'caixa', 'aria-labelledby': 'convite-placar' }, el('h2', { id: 'convite-placar', text: 'Placar' }),
         linhas.length ? tabela(linhas, p.modo, p.modo === 'meta' ? p.alvo : p.lista.length) : el('p', { class: 'vazio', text: 'Ninguém no placar ainda.' }),
-        p.modo === 'meta' && p.lista.length ? el('section', { class: 'desafio-estante' }, el('h3', { text: `Livros da lista (${p.lista.length})` }),
+        p.modo === 'meta' && p.lista.length ? el('section', { class: 'desafio-estante' }, el('h3', { text: `Lista de ${p.nomeDe} (${plural(p.lista.length, 'livro', 'livros')})` }),
           estanteDesafio({ lista: p.lista }, null, false)) : null,
+        ...(p.modo === 'meta' ? [...p.listas].filter(([id]) => id !== p.de && id !== meu?.meta?.eu).map(([, x]) => el('details', { class: 'lista-amigo' },
+          el('summary', { text: `Lista de ${x.nome} (${plural(x.lista.length, 'livro', 'livros')})` }), estanteDesafio({ lista: x.lista }, null, false))) : []),
         p.modo === 'lista' ? el('details', {},
           el('summary', { text: 'Ver a lista' }),
           el('ul', { class: 'desafio-lista' }, p.lista.map(f => el('li', { text: `${f.titulo}${f.ano ? ` (${f.ano})` : ''}` })))) : null),

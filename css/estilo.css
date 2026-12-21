@@ -1082,3 +1082,8 @@ body.arrastando-desejo .desejo-capa img { pointer-events: none; }
 .livro-desafio.lido .obra { border-color: var(--sucesso, var(--primaria)); }
 .livro-desafio .tirar-livro { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; background: var(--superficie); border: 2px solid var(--contorno); border-radius: 50%; }
 .livro-desafio .tirar-livro .ico { width: 14px; height: 14px; }
+.arte-previa { display: grid; place-items: center; min-height: 200px; }
+.arte-previa img { width: 100%; max-width: 420px; height: auto; border: 2px solid var(--contorno); border-radius: var(--raio-p); }
+.lista-amigo { margin-top: 12px; }
+.lista-amigo > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
+.livro-desafio button.obra { cursor: pointer; }

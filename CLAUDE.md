@@ -424,3 +424,8 @@ novembro em diante sugere o ano seguinte). Conta todo livro marcado como Lido co
 mesmo fora da lista. A lista de livros (`## Lista`) é opcional, editável no cartão e vai no link; quem entra recebe os
 livros em "Quero ler", e ao atualizar o placar livros novos da lista do outro são somados. Placar por livros lidos;
 encerra só no fim do período.
+- Atualização (desafio longo): **cada pessoa tem a própria lista**. `## Lista` = a minha; as dos amigos ficam em
+  `## Lista de <nome> (p-xxxx)` e vêm no link (`de`, `nomeDe`, `listas`). Quem entra começa com a lista vazia e pode copiar
+  livros dos amigos (botão "+"). Clicar num livro da minha lista edita capa/autor/ano. "Compartilhar minha lista" gera a
+  arte 1080x1350 "Essa é minha lista" (canvas); as capas passam pelo Worker (`?imagem=`) só para liberar o CORS.
+  O Worker também lê livro por link (`?livro=`); as duas rotas só respondem a origens do Bit-life.

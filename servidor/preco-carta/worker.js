@@ -10,6 +10,7 @@
 //
 // Também: GET ?livro=<link da página de um livro> (Skoob, Goodreads, Amazon, editora…)
 // Resposta: { ok, livro: { titulo, autor, ano, capa, paginas, isbn } }. Só aceita chamadas vindas do Bit-life.
+// E: GET ?imagem=<url de uma capa> devolve a imagem com CORS, para a arte da lista (só para o Bit-life).
 
 const ORIGENS = ['https://getro29.github.io', 'http://localhost', 'http://127.0.0.1'];
 const API = 'https://www.pokemonpricetracker.com/api/v2/cards';
@@ -129,6 +130,22 @@ export default {
     const origem = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origem) });
     if (req.method !== 'GET') return resposta({ ok: false, erro: 'método não permitido' }, 405, origem);
+
+    // Capa de livro para a arte "Essa é minha lista": devolve a imagem com CORS liberado para o Bit-life.
+    const pedidoImagem = new URL(req.url).searchParams.get('imagem');
+    if (pedidoImagem) {
+      if (!ehOrigemOk(origem)) return resposta({ ok: false, erro: 'origem não permitida' }, 403, origem);
+      const url = urlPublica(pedidoImagem.slice(0, 1000));
+      if (!url) return resposta({ ok: false, erro: 'link inválido' }, 400, origem);
+      try {
+        const r = await fetch(url.toString(), { redirect: 'follow', cf: { cacheTtl: 86400, cacheEverything: true },
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124 Safari/537.36', Accept: 'image/*' } });
+        const tipo = r.headers.get('content-type') || '';
+        const tamanho = Number(r.headers.get('content-length') || 0);
+        if (!r.ok || !/^image\//i.test(tipo) || /svg/i.test(tipo) || tamanho > 5_000_000) return resposta({ ok: false, erro: 'não é uma imagem' }, 422, origem);
+        return new Response(r.body, { status: 200, headers: { 'Content-Type': tipo, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', ...cors(origem) } });
+      } catch { return resposta({ ok: false, erro: 'não consegui baixar a imagem' }, 502, origem); }
+    }
 
     const pedidoLivro = new URL(req.url).searchParams.get('livro');
     if (pedidoLivro) {
