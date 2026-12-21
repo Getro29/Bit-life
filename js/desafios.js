@@ -334,7 +334,7 @@ App.desafios = (() => {
   // "+ Adicionar livro": busca no catálogo (Google Books / Open Library) e traz capa, autor e ano.
   function adicionarLivro(d) {
     if (d.lista.length >= MAX_LISTA) { App.toast(`No máximo ${MAX_LISTA} livros na lista.`, 'erro'); return; }
-    App.catalogo.dialogoBusca('livro', '', async r => {
+    const adicionar = async r => {
       const ano = /^\d{4}$/.test(String(r.ano)) ? String(r.ano) : null;
       const f = { titulo: C().limitar(r.titulo).replace(/\|/g, '/'), ano, autor: C().limitar(r.autor, 80).replace(/\|/g, '/') || null,
         capa: C().urlSegura(r.capa) || null, paginas: r.paginas || null, isbn: r.isbn || null };
@@ -349,7 +349,33 @@ App.desafios = (() => {
         return true;
       }, 'Não foi possível adicionar o livro');
       if (ok) App.toast(`"${f.titulo}" entrou na lista e em Leitura → Quero ler.`);
-    });
+    };
+    App.catalogo.dialogoBusca('livro', '', adicionar, undefined, { manual: termo => livroAMao(termo, adicionar) });
+  }
+
+  // Livro que nenhum catálogo achou: título, autor, ano e endereço da capa digitados.
+  function livroAMao(termo, aoSalvar) {
+    const titulo = el('input', { type: 'text', value: termo || '', required: true });
+    const autor = el('input', { type: 'text' });
+    const ano = el('input', { type: 'number', min: 0, max: 3000 });
+    const capa = App.catalogo.blocoCapa({ capa: null, titulo: () => titulo.value, tipo: () => 'livro', termo: () => [titulo.value, autor.value].filter(Boolean).join(' '),
+      aoEscolher: r => { if (!autor.value && r.autor) autor.value = r.autor; if (!ano.value && r.ano) ano.value = r.ano; } });
+    const salvar = () => {
+      if (!titulo.value.trim()) { App.toast('Escreva o título.', 'erro'); titulo.focus(); return; }
+      dlg.close();
+      aoSalvar({ titulo: titulo.value.trim(), autor: autor.value.trim() || null, ano: ano.value || null, capa: capa.valor() });
+    };
+    const dlg = App.dialogo('Adicionar livro à mão', el('div', { class: 'grade-form' },
+      capa.no,
+      App.campo('Título', titulo, { largo: true }),
+      App.campo('Autor(a)', autor),
+      App.campo('Ano', ano, { voz: false }),
+      el('p', { class: 'dica largo', text: 'Capa: em qualquer site (Skoob, Amazon, editora), clique com o botão direito na imagem, "Copiar endereço da imagem", e cole no campo da capa.' })), [
+      el('span', { class: 'espaco' }),
+      el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
+      el('button', { type: 'button', text: 'Adicionar', onclick: salvar }),
+    ]);
+    titulo.focus();
   }
 
   async function tirarDaLista(d, f) {

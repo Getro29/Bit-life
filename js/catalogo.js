@@ -272,7 +272,19 @@ App.catalogo = (() => {
 
   // ---- diálogo de busca ----
   const ROTULO_CATEGORIA = { filme: 'Filme', serie: 'Série', anime: 'Anime' };
-  function dialogoBusca(tipo, termo, aoEscolher, preferida) {
+  // Livro a partir de um link (Skoob, Goodreads, editora…): o servidor (Cloudflare Worker) lê a página,
+  // porque o navegador não pode ler outros sites. Só o link é enviado.
+  const URL_LIVRO = 'https://preco-carta.getrocalebe2908.workers.dev/?livro=';
+  async function livroDoLink(link) {
+    const r = await fetch(URL_LIVRO + encodeURIComponent(link));
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.erro || `erro ${r.status}`);
+    const l = j.livro;
+    return { fonte: l.fonte, titulo: l.titulo, autor: l.autor, ano: l.ano ? Number(l.ano) : null, paginas: l.paginas, isbn: l.isbn,
+      capa: /^https?:\/\//i.test(String(l.capa || '')) ? https(l.capa) : null, sinopse: null, generos: [], link };
+  }
+
+  function dialogoBusca(tipo, termo, aoEscolher, preferida, { manual } = {}) {
     const q = el('input', { type: 'search', value: termo || '' });
     const lista = el('ul', { class: 'resultados', 'aria-live': 'polite' });
     const aviso = el('p', { class: 'dica', role: 'status' });
@@ -299,12 +311,33 @@ App.catalogo = (() => {
       }
     };
     q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); executar(); } });
+    function blocoLink() {
+      const campo = el('input', { type: 'url', placeholder: 'https://www.goodreads.com/book/show/…' });
+      const status = el('p', { class: 'dica', role: 'status' });
+      const ler = async () => {
+        const v = campo.value.trim();
+        if (!/^https?:\/\//i.test(v)) { status.textContent = 'Cole um link começando com https://'; campo.focus(); return; }
+        status.textContent = 'Lendo a página…';
+        try { const r = await livroDoLink(v); dlg.close(); aoEscolher(r); }
+        catch (e) { status.textContent = `Não deu (${e.message}). Tente o link do Goodreads${manual ? ', ou adicione à mão' : ''}.`; }
+      };
+      campo.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ler(); } });
+      return el('div', { class: 'busca-link' },
+        el('div', { class: 'campo-linha' }, el('div', { class: 'espaco' }, App.campo('Não achou? Cole o link do livro', campo, { voz: false })),
+          el('button', { type: 'button', class: 'alinhar-base secundario', text: 'Ler link', onclick: ler })),
+        el('p', { class: 'dica', text: 'O link vai para o servidor do Bit-life, que lê nome, autor e capa da página. Funciona melhor com o Goodreads e sites de editoras; Skoob e Amazon costumam bloquear.' }),
+        status);
+    }
     const dlg = App.dialogo('Buscar capa e informações', el('div', { class: 'busca-catalogo' },
       el('div', { class: 'campo-linha' }, el('div', { class: 'espaco' }, App.campo('Nome para buscar', q, { voz: false })),
         el('button', { type: 'button', class: 'alinhar-base', text: 'Buscar', onclick: executar })),
       el('p', { class: 'dica', text: `A busca envia apenas o texto digitado para ${NOMES[tipo]}. Escolha um resultado para preencher os campos vazios e a capa.` }),
       aviso,
       lista,
+      tipo === 'livro' ? blocoLink() : null,
+      tipo === 'livro' && manual ? el('p', { class: 'dica' }, 'Nem assim? ',
+        el('button', { type: 'button', class: 'link', text: 'Adicionar à mão', onclick: () => { dlg.close(); manual(q.value.trim()); } }),
+        ' (título, autor e endereço da capa).') : null,
       tipo !== 'livro' ? el('p', { class: 'dica' }, 'Não achou? ', letterboxd, ' (abre em outra aba; copie o endereço da capa de lá e cole no campo da capa).') : null), [el('span', { class: 'espaco' }), el('button', { type: 'button', class: 'secundario', text: 'Fechar', onclick: () => dlg.close() })]);
     q.focus();
     if (q.value.trim()) executar();
@@ -576,7 +609,7 @@ App.catalogo = (() => {
 
   return {
     ordenar, seletorOrdem, botaoFavorito, atualizarCapas, removerCapas,
-    buscar, parecido, semelhanca, capa, dialogoBusca, blocoCapa, completarCapas, mesclar, lerCSV, deGoodreads, deLetterboxd,
+    buscar, parecido, semelhanca, capa, dialogoBusca, livroDoLink, blocoCapa, completarCapas, mesclar, lerCSV, deGoodreads, deLetterboxd,
     importarGoodreads, importarLetterboxd, fontes: FONTES,
   };
 })();
