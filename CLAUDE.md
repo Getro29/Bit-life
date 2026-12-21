@@ -196,7 +196,7 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
   `| Data | Tipo | Descrição | Categoria | Valor (R$) | Situação |`, tipo `entrada|saida`,
   situação `feito|previsto`, valor com ponto decimal (`1200.00`). Lançamento repetido = uma linha
   `previsto` em cada mês seguinte.
-- **desafio** (`Desafios/<slug>.md`): `tipo, titulo, modo (corrida|lista), categoria (livro|serie|anime|filme), obra, autor,
+- **desafio** (`Desafios/<slug>.md`): `tipo, titulo, modo (corrida|lista|meta), alvo (só meta), categoria (livro|serie|anime|filme), obra, autor,
   ano, capa, inicio, prazo, criador, codigo (d-…, igual para todos), eu (meu id p-…), entrei, arquivo (livro/série ligado), criado, tags`
   — corpo: `## Lista` (`- Título (ano)`, só no modo lista) e `## Placar` (tabela
   `| Participante | Começou | Terminou | Dias | Vistos | Último visto | Código |`). A minha linha é recalculada dos meus
@@ -418,3 +418,9 @@ dos EUA, com link "Pesquisar no Letterboxd" (só abre o site); Entrada compacta 
 **Limitações do ambiente de nuvem do Claude:** o `gh` não consegue criar repositórios nem
 mexer nas configurações do GitHub Pages; isso o usuário faz pelo site do GitHub.
 Commits: autor `Getro29 <Getro29@users.noreply.github.com>`.
+
+**Desafio longo de leitura (modo `meta`):** meta de N livros num período (padrão 12, de 01/01 a 31/12 do ano; de
+novembro em diante sugere o ano seguinte). Conta todo livro marcado como Lido com "Terminei em" dentro do período,
+mesmo fora da lista. A lista de livros (`## Lista`) é opcional, editável no cartão e vai no link; quem entra recebe os
+livros em "Quero ler", e ao atualizar o placar livros novos da lista do outro são somados. Placar por livros lidos;
+encerra só no fim do período.

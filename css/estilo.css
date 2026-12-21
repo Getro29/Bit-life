@@ -1069,3 +1069,8 @@ body.arrastando-desejo .desejo-capa img { pointer-events: none; }
 .desejos-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 4px 0 12px; }
 .desejos-filtros .abas-desejos { margin: 0; }
 .busca-desejos { flex: 1 1 200px; max-width: 320px; }
+
+/* Desafio longo (meta de leitura): barra de progresso */
+.desafio-barra { height: 10px; border: 2px solid var(--contorno); background: var(--superficie-2); margin-top: 6px; max-width: 360px; }
+.desafio-barra span { display: block; height: 100%; background: var(--primaria); transition: width .4s ease; }
+@media (prefers-reduced-motion: reduce) { .desafio-barra span { transition: none; } }
