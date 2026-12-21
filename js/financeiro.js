@@ -508,5 +508,5 @@ App.financeiro = (() => {
 
   // Lançamentos de um dia (o Calendário mostra pagamentos e recebimentos).
   const doDia = iso => doMes(iso.slice(0, 7)).filter(i => i.data === iso);
-  return { render, resumo, planejados, brl, doMes, doDia, editar, totais, todos, saldoGeral, adicionar, remover, CATEGORIAS };
+  return { totalInvestido: () => soma(todos().filter(i => i.tipo === 'poupanca' && i.situacao !== 'previsto')), render, resumo, planejados, brl, doMes, doDia, editar, totais, todos, saldoGeral, adicionar, remover, CATEGORIAS };
 })();

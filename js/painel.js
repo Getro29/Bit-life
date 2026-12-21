@@ -117,8 +117,7 @@ App.painel = (() => {
     const tarefas = App.tarefas.todas().filter(d => d.meta.status !== 'feita' && d.meta.prazo && App.diasAte(d.meta.prazo) <= 0)
       .sort((x, y) => String(x.meta.prazo).localeCompare(String(y.meta.prazo)));
     const atrasadas = tarefas.filter(d => App.diasAte(d.meta.prazo) < 0);
-    const fin = App.financeiro.resumo();
-    const contas = fin.temDados ? fin.proximos.filter(i => i.data <= App.somarDias(hoje, 3)) : [];
+    // Decisão do usuário: a página inicial não fala de finanças (só o total investido no cartão).
     const peso = [];
     if (tarefas.length) {
       const nomes = juntar(tarefas.slice(0, 2).map(d => aspas(titulo(d))));
@@ -126,14 +125,9 @@ App.painel = (() => {
       peso.push(atrasadas.length === tarefas.length ? `colocar em dia ${nomes}${resto}, que já ${tarefas.length === 1 ? 'passou' : 'passaram'} do prazo`
         : `entregar ${nomes}${resto}`);
     }
-    if (contas.length) {
-      const c = contas[0];
-      const quando = c.data < hoje ? 'que já venceu' : c.data === hoje ? 'que vence hoje' : `que vence dia ${Number(c.data.slice(8, 10))}`;
-      peso.push(`pagar ${c.descricao} (${brl(c.valor)}), ${quando}${contas.length > 1 ? `, além de outras ${contas.length - 1} conta${contas.length > 2 ? 's' : ''}` : ''}`);
-    }
     const revisar = App.notas.paraRevisar().length + App.estudo.pendentesDe(ontem).length;
     if (revisar) peso.push('retomar o estudo que ficou para trás');
-    partes.push(peso.length ? `A prioridade é ${juntar(peso)}.` : 'Não há prazos nem contas apertando, então é um bom dia para adiantar o que você vem adiando.');
+    partes.push(peso.length ? `A prioridade é ${juntar(peso)}.` : 'Não há prazos apertando, então é um bom dia para adiantar o que você vem adiando.');
 
     // 3. Como você vem
     const habitos = App.diario.habitos();
@@ -205,8 +199,8 @@ App.painel = (() => {
       ...App.entretenimento.todos().filter(d => d.meta.status === 'vendo').map(d => ({ capa: d.meta.capa, titulo: d.meta.titulo || d.nome, sub: `Assistindo · ${CAT[d.meta.categoria] || ''}`.replace(/ · $/, ''), abrir: () => { location.hash = '#/entretenimento'; } })),
     ];
     const lista = proximos().slice(0, 7);
-    const fin = App.financeiro.resumo();
     const brl = App.financeiro.brl;
+    const investido = App.financeiro.totalInvestido();
     const areaNivel = el('div', {}, App.gamificacao.cartao());
     const areaNotas = el('section', { class: 'inicio-notas', id: 'notas', 'aria-label': 'Notas' });
 
@@ -233,12 +227,9 @@ App.painel = (() => {
           el('span', { class: 'selo ' + (x.tipo === 'tarefa' ? (App.diasAte(x.data) <= 0 ? 'perigo' : 'alerta') : x.tipo === 'feriado' ? 'perigo' : 'info'), text: quando(x.data, x.hora) })))) :
           el('p', { class: 'vazio', text: 'Nada nos próximos 3 dias.' }), '', 'agenda'),
         cartao('Em andamento', '#/leitura', carrossel(emAndamento, 'Nenhum livro ou série em andamento.'), '', 'livro'),
-        cartao('Finanças', '#/financas', fin.temDados ? el('div', { class: 'mini-financas' },
-          el('p', { class: 'numero-grande' }, el('strong', { class: fin.saldoGeral < 0 ? 'negativo' : '', text: brl(fin.saldoGeral) }), ' em caixa'),
-          el('p', { class: 'dica', text: `Este mês: +${brl(fin.entradas)} · −${brl(fin.saidas)}` }),
-          fin.proximos.length ? el('ul', { class: 'lista-simples' }, fin.proximos.slice(0, 3).map(i => el('li', {},
-            el('span', { text: i.descricao }), el('span', { class: 'selo ' + (i.data < App.hoje() ? 'perigo' : 'info'), text: `${brl(i.valor)} · ${quando(i.data)}` })))) : null)
-          : el('p', { class: 'vazio', text: 'Comece anotando o que entra e sai na página Finanças.' }), '', 'carteira')),
+        // Só o total investido: o resto das finanças fica na página Finanças (decisão do usuário).
+        cartao('Investido', '#/financas', el('div', { class: 'mini-financas' },
+          el('p', { class: 'numero-grande' }, el('strong', { text: brl(investido) }), ' investido')), '', 'carteira')),
       areaNotas);
     App.notas.render(areaNotas, { embutido: true });
     // Entrada em cascata dos nichos.
