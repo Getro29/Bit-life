@@ -111,9 +111,10 @@ App.desejos = (() => {
     lista.addEventListener('pointerdown', e => {
       const alca = e.target.closest('.desejo-alca'); if (!alca) return;
       const item = alca.closest('li'); e.preventDefault();
-      alca.setPointerCapture(e.pointerId);
       item.classList.add('arrastando');
+      document.body.classList.add('arrastando-desejo');
       const mover = ev => {
+        ev.preventDefault();
         const alvo = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.lista-desejos > li');
         if (!alvo || alvo === item || alvo.parentNode !== lista) return;
         const r = alvo.getBoundingClientRect();
@@ -121,11 +122,12 @@ App.desejos = (() => {
         lista.insertBefore(item, depois ? alvo.nextSibling : alvo);
       };
       const soltar = async () => {
-        alca.removeEventListener('pointermove', mover); alca.removeEventListener('pointerup', soltar); alca.removeEventListener('pointercancel', soltar);
-        item.classList.remove('arrastando');
+        window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar);
+        item.classList.remove('arrastando'); document.body.classList.remove('arrastando-desejo');
         await salvarOrdem(lista);
       };
-      alca.addEventListener('pointermove', mover); alca.addEventListener('pointerup', soltar); alca.addEventListener('pointercancel', soltar);
+      // Ouvintes na janela: mover o cartão no DOM faria a alça perder a captura do ponteiro.
+      window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar); window.addEventListener('pointercancel', soltar);
     });
     // Teclado: setas na alça movem o item.
     lista.addEventListener('keydown', async e => {

@@ -1064,3 +1064,5 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
   background: var(--superficie); color: var(--texto); border: 2px solid var(--contorno); box-shadow: 2px 2px 0 var(--contorno); }
 .desejo-alca:active { cursor: grabbing; }
 .desejo.arrastando { opacity: .55; outline: 3px dashed var(--primaria); outline-offset: 2px; }
+body.arrastando-desejo { user-select: none; cursor: grabbing; }
+body.arrastando-desejo .desejo-capa img { pointer-events: none; }
