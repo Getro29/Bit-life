@@ -1056,3 +1056,11 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
 .lancamentos-mes[open] > summary::before { transform: rotate(90deg); }
 .lancamentos-mes > summary h2 { margin: 0; }
 .lancamentos-mes[open] > summary { margin-bottom: 12px; }
+
+/* Lista de desejos: abas e arrastar no modo Favoritos */
+.abas-desejos { margin: 4px 0 12px; flex-wrap: wrap; }
+.lista-desejos.arrastavel .desejo { position: relative; }
+.desejo-alca { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 2px 8px; font-size: 1.1rem; line-height: 1.2; cursor: grab; touch-action: none;
+  background: var(--superficie); color: var(--texto); border: 2px solid var(--contorno); box-shadow: 2px 2px 0 var(--contorno); }
+.desejo-alca:active { cursor: grabbing; }
+.desejo.arrastando { opacity: .55; outline: 3px dashed var(--primaria); outline-offset: 2px; }

@@ -1,21 +1,27 @@
 'use strict';
 // Lista de desejos (aba de Finanças): coisas que a pessoa quer comprar, com foto, nome e preço.
 // Um arquivo por item: Financeiro/Desejos/<slug>.md; fotos em Financeiro/Desejos/imagens/.
-// Campos: tipo (desejo), titulo, preco, imagem (caminho na pasta) ou imagem_url, link, comprado, criado.
+// Campos: tipo (desejo), titulo, preco, imagem (caminho na pasta) ou imagem_url, link, comprado, criado,
+//   favorito (posição na ordem de favoritos: 1 = o mais querido; arrastando os cartões no modo Favoritos).
+// Itens sem preço ficam na aba "Aguardando precificação".
 App.desejos = (() => {
   const { el } = App;
   const PASTA = 'Financeiro/Desejos';
   const PASTA_IMG = `${PASTA}/imagens`;
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const CHAVE_ORDEM = 'bitlife.desejos.ordem';
-  const ORDENS = { 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
+  const ORDENS = { favoritos: 'Favoritos (arraste para ordenar)', 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
   const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'preco-desc'; } catch { return 'preco-desc'; } };
   const porData = (a, b) => String(a.meta.criado || '').localeCompare(String(b.meta.criado || ''));
   const porPreco = (a, b) => (Number(a.meta.preco) || 0) - (Number(b.meta.preco) || 0);
   // Comprados sempre por último; dentro de cada grupo, pela ordem escolhida (data adicionada ou preço).
+  const rank = d => (Number(d.meta.favorito) > 0 ? Number(d.meta.favorito) : Infinity);
+  const porFavorito = (a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1);
+  const temPreco = d => Number(d.meta.preco) > 0;
   const todos = (ordem = lerOrdem()) => App.store.listar({ pasta: PASTA, tipo: 'desejo' })
     .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado)
-      || ((ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a)));
+      || (ordem === 'favoritos' ? porFavorito(a, b) : ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a));
+  let aba = 'preco'; // 'preco' ou 'sem-preco'
 
   function foto(meta) {
     const img = el('img', { alt: '', loading: 'lazy' });
@@ -87,36 +93,94 @@ App.desejos = (() => {
 
   const marcar = (doc, comprado) => App.tentar(() => App.store.gravar(doc.caminho, { ...doc.meta, comprado }, doc.corpo), 'Não foi possível salvar');
 
-  function cartao(doc) {
+  function cartao(doc, arrastavel) {
     const m = doc.meta;
-    return el('li', { class: 'desejo' + (m.comprado ? ' comprado' : '') },
+    return el('li', { class: 'desejo' + (m.comprado ? ' comprado' : ''), 'data-caminho': doc.caminho },
+      arrastavel ? el('button', { type: 'button', class: 'desejo-alca', title: 'Arraste para mudar a ordem', 'aria-label': `Mover ${m.titulo}` }, '⠿') : null,
       el('button', { type: 'button', class: 'desejo-capa', 'aria-label': `Editar ${m.titulo}`, onclick: () => editar(doc) }, foto(m)),
       el('div', { class: 'desejo-info' },
         el('strong', { class: 'desejo-nome', text: m.titulo || doc.nome }),
-        el('span', { class: 'desejo-preco', text: brl(m.preco) }),
+        el('span', { class: 'desejo-preco', text: temPreco(doc) ? brl(m.preco) : 'Sem preço' }),
         el('div', { class: 'acoes' },
           el('label', { class: 'opcao' }, el('input', { type: 'checkbox', checked: !!m.comprado, onchange: e => marcar(doc, e.target.checked) }), ' Comprado'),
           m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer', text: 'Ver loja' }) : null)));
   }
 
+  // Arrastar pela alça (mouse ou dedo). Ao soltar, grava a nova posição de favorito de cada item da lista.
+  function ativarArrasto(lista) {
+    lista.addEventListener('pointerdown', e => {
+      const alca = e.target.closest('.desejo-alca'); if (!alca) return;
+      const item = alca.closest('li'); e.preventDefault();
+      alca.setPointerCapture(e.pointerId);
+      item.classList.add('arrastando');
+      const mover = ev => {
+        const alvo = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.lista-desejos > li');
+        if (!alvo || alvo === item || alvo.parentNode !== lista) return;
+        const r = alvo.getBoundingClientRect();
+        const depois = ev.clientY > r.bottom - 4 || (ev.clientY >= r.top && ev.clientX > r.left + r.width / 2);
+        lista.insertBefore(item, depois ? alvo.nextSibling : alvo);
+      };
+      const soltar = async () => {
+        alca.removeEventListener('pointermove', mover); alca.removeEventListener('pointerup', soltar); alca.removeEventListener('pointercancel', soltar);
+        item.classList.remove('arrastando');
+        await salvarOrdem(lista);
+      };
+      alca.addEventListener('pointermove', mover); alca.addEventListener('pointerup', soltar); alca.addEventListener('pointercancel', soltar);
+    });
+    // Teclado: setas na alça movem o item.
+    lista.addEventListener('keydown', async e => {
+      const alca = e.target.closest('.desejo-alca'); if (!alca) return;
+      const item = alca.closest('li');
+      if (['ArrowUp', 'ArrowLeft'].includes(e.key) && item.previousElementSibling) lista.insertBefore(item, item.previousElementSibling);
+      else if (['ArrowDown', 'ArrowRight'].includes(e.key) && item.nextElementSibling) lista.insertBefore(item.nextElementSibling, item);
+      else return;
+      e.preventDefault(); alca.focus(); await salvarOrdem(lista);
+    });
+  }
+  // Numera 1..n os itens da aba na ordem da tela; os da outra aba mantêm a posição relativa depois deles.
+  async function salvarOrdem(lista) {
+    const naTela = [...lista.children].map(li => li.dataset.caminho);
+    const outros = todos('favoritos').map(d => d.caminho).filter(c => !naTela.includes(c));
+    const ordem = [...naTela, ...outros];
+    await App.tentar(async () => {
+      for (let i = 0; i < ordem.length; i++) {
+        const d = App.store.obter(ordem[i]);
+        if (d && Number(d.meta.favorito) !== i + 1) await App.store.gravar(d.caminho, { ...d.meta, favorito: i + 1 }, d.corpo, { inline: true });
+      }
+    }, 'Não foi possível salvar a ordem');
+  }
+
   // Conteúdo da aba (lista de elementos para a página de Finanças).
   function secao() {
-    const docs = todos();
-    const falta = docs.filter(d => !d.meta.comprado);
+    const tudo = todos();
+    const comPreco = tudo.filter(temPreco); const semPreco = tudo.filter(d => !temPreco(d));
+    const falta = comPreco.filter(d => !d.meta.comprado);
     const total = falta.reduce((s, d) => s + (Number(d.meta.preco) || 0), 0);
-    const lista = el('ul', { class: 'lista-desejos' }, docs.map(cartao));
-    return [el('section', { class: 'caixa', 'aria-labelledby': 'titulo-desejos' },
-      el('div', { class: 'caixa-cabecalho' },
-        el('div', {}, el('h2', { id: 'titulo-desejos', text: 'Lista de desejos' }),
-          el('p', { class: 'dica', text: falta.length ? `${falta.length} item(ns) para comprar · total ${brl(total)}` : 'Coloque aqui o que você quer comprar.' })),
-        el('div', { class: 'acoes' },
-          docs.length > 1 ? el('select', { 'aria-label': 'Ordenar lista de desejos', onchange: e => {
-            try { localStorage.setItem(CHAVE_ORDEM, e.target.value); } catch {}
-            lista.replaceChildren(...todos(e.target.value).map(cartao));
-          } },
-            Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, text: r, selected: v === lerOrdem() }))) : null,
-          el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
-      docs.length ? lista : el('p', { class: 'vazio', text: 'Nenhum item ainda.' }))];
+    const raiz = el('section', { class: 'caixa', 'aria-labelledby': 'titulo-desejos' });
+    const desenhar = () => {
+      const ordem = lerOrdem();
+      const docs = todos(ordem).filter(d => (aba === 'preco' ? temPreco(d) : !temPreco(d)));
+      const arrastavel = ordem === 'favoritos' && docs.length > 1;
+      const lista = el('ul', { class: 'lista-desejos' + (arrastavel ? ' arrastavel' : '') }, docs.map(d => cartao(d, arrastavel)));
+      if (arrastavel) ativarArrasto(lista);
+      raiz.replaceChildren(
+        el('div', { class: 'caixa-cabecalho' },
+          el('div', {}, el('h2', { id: 'titulo-desejos', text: 'Lista de desejos' }),
+            el('p', { class: 'dica', text: falta.length ? `${falta.length} item(ns) para comprar · total ${brl(total)}` : 'Coloque aqui o que você quer comprar.' })),
+          el('div', { class: 'acoes' },
+            tudo.length > 1 ? el('select', { 'aria-label': 'Ordenar lista de desejos', onchange: e => {
+              try { localStorage.setItem(CHAVE_ORDEM, e.target.value); } catch {}
+              desenhar();
+            } }, Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, text: r, selected: v === ordem }))) : null,
+            el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
+        el('div', { class: 'alternador abas-desejos', role: 'group', 'aria-label': 'Abas da lista de desejos' },
+          [['preco', `Com preço (${comPreco.length})`], ['sem-preco', `Aguardando precificação (${semPreco.length})`]].map(([v, r]) =>
+            el('button', { type: 'button', 'aria-pressed': String(aba === v), text: r, onclick: () => { aba = v; desenhar(); } }))),
+        arrastavel ? el('p', { class: 'dica', text: 'Arraste pela alça ⠿ para mudar a ordem: o primeiro é o mais favorito.' }) : null,
+        docs.length ? lista : el('p', { class: 'vazio', text: aba === 'preco' ? 'Nenhum item com preço.' : 'Nenhum item aguardando preço.' }));
+    };
+    desenhar();
+    return [raiz];
   }
 
   return { secao, todos, editar };
