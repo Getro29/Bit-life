@@ -1066,3 +1066,6 @@ a.briefing-item:hover .briefing-seta, a.briefing-item:focus-visible .briefing-se
 .desejo.arrastando { opacity: .55; outline: 3px dashed var(--primaria); outline-offset: 2px; }
 body.arrastando-desejo { user-select: none; cursor: grabbing; }
 body.arrastando-desejo .desejo-capa img { pointer-events: none; }
+.desejos-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 4px 0 12px; }
+.desejos-filtros .abas-desejos { margin: 0; }
+.busca-desejos { flex: 1 1 200px; max-width: 320px; }

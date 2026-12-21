@@ -22,6 +22,7 @@ App.desejos = (() => {
     .sort((a, b) => Number(!!a.meta.comprado) - Number(!!b.meta.comprado)
       || (ordem === 'favoritos' ? porFavorito(a, b) : ordem === 'preco-asc' ? porPreco(a, b) : porPreco(b, a)) || porData(b, a));
   let aba = 'preco'; // 'preco' ou 'sem-preco'
+  let termo = '';     // texto da pesquisa
 
   function foto(meta) {
     const img = el('img', { alt: '', loading: 'lazy' });
@@ -159,12 +160,26 @@ App.desejos = (() => {
     const falta = comPreco.filter(d => !d.meta.comprado);
     const total = falta.reduce((s, d) => s + (Number(d.meta.preco) || 0), 0);
     const raiz = el('section', { class: 'caixa', 'aria-labelledby': 'titulo-desejos' });
-    const desenhar = () => {
+    // Pesquisa pelo nome (sem acento, sem maiúsculas). Enquanto pesquisa, o arrastar fica desligado.
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const busca = el('input', { type: 'search', class: 'busca-desejos', placeholder: 'Pesquisar na lista…', 'aria-label': 'Pesquisar na lista de desejos', value: termo });
+    const area = el('div', {});
+    const desenharLista = () => {
       const ordem = lerOrdem();
-      const docs = todos(ordem).filter(d => (aba === 'preco' ? temPreco(d) : !temPreco(d)));
-      const arrastavel = ordem === 'favoritos' && docs.length > 1;
+      const q = norm(termo.trim());
+      const daAba = todos(ordem).filter(d => (aba === 'preco' ? temPreco(d) : !temPreco(d)));
+      const docs = q ? daAba.filter(d => norm(d.meta.titulo || d.nome).includes(q)) : daAba;
+      const arrastavel = ordem === 'favoritos' && !q && docs.length > 1;
       const lista = el('ul', { class: 'lista-desejos' + (arrastavel ? ' arrastavel' : '') }, docs.map(d => cartao(d, arrastavel)));
       if (arrastavel) ativarArrasto(lista);
+      area.replaceChildren(
+        arrastavel ? el('p', { class: 'dica', text: 'Arraste pela alça ⠿ para mudar a ordem: o primeiro é o mais favorito.' })
+          : ordem === 'favoritos' && q ? el('p', { class: 'dica', text: 'Limpe a pesquisa para arrastar e mudar a ordem.' }) : null,
+        docs.length ? lista : el('p', { class: 'vazio', text: q ? `Nada encontrado para "${termo.trim()}".` : aba === 'preco' ? 'Nenhum item com preço.' : 'Nenhum item aguardando preço.' }));
+    };
+    busca.addEventListener('input', () => { termo = busca.value; desenharLista(); });
+    const desenhar = () => {
+      const ordem = lerOrdem();
       raiz.replaceChildren(
         el('div', { class: 'caixa-cabecalho' },
           el('div', {}, el('h2', { id: 'titulo-desejos', text: 'Lista de desejos' }),
@@ -175,11 +190,13 @@ App.desejos = (() => {
               desenhar();
             } }, Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, text: r, selected: v === ordem }))) : null,
             el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
-        el('div', { class: 'alternador abas-desejos', role: 'group', 'aria-label': 'Abas da lista de desejos' },
-          [['preco', `Com preço (${comPreco.length})`], ['sem-preco', `Aguardando precificação (${semPreco.length})`]].map(([v, r]) =>
-            el('button', { type: 'button', 'aria-pressed': String(aba === v), text: r, onclick: () => { aba = v; desenhar(); } }))),
-        arrastavel ? el('p', { class: 'dica', text: 'Arraste pela alça ⠿ para mudar a ordem: o primeiro é o mais favorito.' }) : null,
-        docs.length ? lista : el('p', { class: 'vazio', text: aba === 'preco' ? 'Nenhum item com preço.' : 'Nenhum item aguardando preço.' }));
+        el('div', { class: 'desejos-filtros' },
+          el('div', { class: 'alternador abas-desejos', role: 'group', 'aria-label': 'Abas da lista de desejos' },
+            [['preco', `Com preço (${comPreco.length})`], ['sem-preco', `Aguardando precificação (${semPreco.length})`]].map(([v, r]) =>
+              el('button', { type: 'button', 'aria-pressed': String(aba === v), text: r, onclick: () => { aba = v; desenhar(); } }))),
+          tudo.length ? busca : null),
+        area);
+      desenharLista();
     };
     desenhar();
     return [raiz];
