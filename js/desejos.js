@@ -10,6 +10,44 @@ App.desejos = (() => {
   const PASTA_IMG = `${PASTA}/imagens`;
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const CHAVE_ORDEM = 'bitlife.desejos.ordem';
+  // Worker da Cloudflare que consulta o PSA 10 no PokemonPriceTracker (código em servidor/preco-carta/worker.js).
+  // Vazio = botão "Atualizar preço" desligado.
+  const URL_PRECO = 'https://preco-carta.getrocalebe2908.workers.dev/';
+  const ehPriceCharting = l => /^https:\/\/(www\.)?pricecharting\.com\/game\//i.test(String(l || ''));
+
+  // Cotação do dólar (AwesomeAPI, sem chave), guardada por 1 hora.
+  let cotacaoCache = null;
+  async function cotacaoDolar() {
+    if (cotacaoCache && Date.now() - cotacaoCache.em < 3600e3) return cotacaoCache.valor;
+    const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
+    if (!r.ok) throw new Error('não consegui a cotação do dólar');
+    const valor = Number((await r.json())?.USDBRL?.bid);
+    if (!(valor > 0)) throw new Error('cotação do dólar inválida');
+    cotacaoCache = { valor, em: Date.now() };
+    return valor;
+  }
+  // Busca o PSA 10 em dólar pelo link do PriceCharting, converte e grava o preço em reais no item.
+  async function atualizarPreco(doc) {
+    const r = await fetch(`${URL_PRECO}?url=${encodeURIComponent(doc.meta.link)}`);
+    const dados = await r.json().catch(() => ({}));
+    if (!r.ok || !dados.ok) throw new Error(dados.erro || `servidor respondeu ${r.status}`);
+    const cotacao = await cotacaoDolar();
+    const meta = { ...doc.meta, preco: Math.round(dados.usd * cotacao * 100) / 100, preco_usd: dados.usd,
+      cotacao: Math.round(cotacao * 10000) / 10000, preco_atualizado: App.hoje() };
+    await App.store.gravar(doc.caminho, meta, doc.corpo);
+    return meta;
+  }
+  async function atualizarVarios(docs, botao) {
+    if (!docs.length) { App.toast('Nenhum item com link do PriceCharting.'); return; }
+    if (botao) botao.disabled = true;
+    let ok = 0; const falhas = [];
+    for (const d of docs) {
+      try { await atualizarPreco(d); ok++; } catch (e) { falhas.push(`${d.meta.titulo}: ${e.message}`); }
+    }
+    if (botao) botao.disabled = false;
+    if (ok) App.toast(`${ok} preço(s) atualizado(s) pelo PSA 10.`);
+    if (falhas.length) App.toast(`Não atualizei ${falhas.length}: ${falhas.slice(0, 2).join(' · ')}`, 'erro');
+  }
   const ORDENS = { favoritos: 'Favoritos (arraste para ordenar)', 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
   const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'preco-desc'; } catch { return 'preco-desc'; } };
   const porData = (a, b) => String(a.meta.criado || '').localeCompare(String(b.meta.criado || ''));
@@ -102,6 +140,9 @@ App.desejos = (() => {
       el('div', { class: 'desejo-info' },
         el('strong', { class: 'desejo-nome', text: m.titulo || doc.nome }),
         el('span', { class: 'desejo-preco', text: temPreco(doc) ? brl(m.preco) : 'Sem preço' }),
+        m.preco_usd ? el('span', { class: 'dica desejo-usd', text: `PSA 10 US$ ${Number(m.preco_usd).toFixed(2).replace('.', ',')}${m.preco_atualizado ? ' · ' + App.fmtData(m.preco_atualizado).slice(0, 5) : ''}` }) : null,
+        URL_PRECO && ehPriceCharting(m.link) ? el('button', { type: 'button', class: 'secundario pequeno', text: '↻ Atualizar preço',
+          onclick: e => atualizarVarios([doc], e.currentTarget) }) : null,
         el('div', { class: 'acoes' },
           el('label', { class: 'opcao' }, el('input', { type: 'checkbox', checked: !!m.comprado, onchange: e => marcar(doc, e.target.checked) }), ' Comprado'),
           m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer', text: 'Ver loja' }) : null)));
@@ -189,6 +230,8 @@ App.desejos = (() => {
               try { localStorage.setItem(CHAVE_ORDEM, e.target.value); } catch {}
               desenhar();
             } }, Object.entries(ORDENS).map(([v, r]) => el('option', { value: v, text: r, selected: v === ordem }))) : null,
+            URL_PRECO && tudo.some(d => ehPriceCharting(d.meta.link) && !d.meta.comprado) ? el('button', { type: 'button', class: 'secundario',
+              text: '↻ Atualizar preços das cartas', onclick: e => atualizarVarios(tudo.filter(d => ehPriceCharting(d.meta.link) && !d.meta.comprado), e.currentTarget) }) : null,
             el('button', { type: 'button', onclick: () => editar(null) }, App.icone('mais'), ' Novo item'))),
         el('div', { class: 'desejos-filtros' },
           el('div', { class: 'alternador abas-desejos', role: 'group', 'aria-label': 'Abas da lista de desejos' },
