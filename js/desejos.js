@@ -13,7 +13,7 @@ App.desejos = (() => {
   // Worker da Cloudflare que consulta o PSA 10 no PokemonPriceTracker (código em servidor/preco-carta/worker.js).
   // Vazio = botão "Atualizar preço" desligado.
   const URL_PRECO = 'https://preco-carta.getrocalebe2908.workers.dev/';
-  const ehPriceCharting = l => /^https:\/\/(www\.)?pricecharting\.com\/game\//i.test(String(l || ''));
+  const ehPriceCharting = l => /^https:\/\/(www\.)?pricecharting\.com\/([a-z]{2}\/)?game\//i.test(String(l || ''));
 
   // Cotação do dólar (AwesomeAPI, sem chave), guardada por 1 hora.
   let cotacaoCache = null;
