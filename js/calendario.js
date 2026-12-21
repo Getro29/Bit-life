@@ -68,7 +68,13 @@ App.calendario = (() => {
   const dataValida = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '').slice(0, 10));
   const diaDaSemana = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d).getDay(); };
 
-  function ocorre(ev, iso) {
+  // Duração em dias além do primeiro (data_fim opcional; 0 = evento de um dia só).
+  const diasEntre = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 86400000);
+  function duracao(ev) {
+    const ini = String(ev.meta.data || '').slice(0, 10); const fim = String(ev.meta.data_fim || '').slice(0, 10);
+    return dataValida(ini) && dataValida(fim) && fim > ini ? Math.min(diasEntre(ini, fim), 366) : 0;
+  }
+  function comecaEm(ev, iso) {
     const base = String(ev.meta.data || '').slice(0, 10);
     if (!dataValida(base) || base > iso) return false;
     switch (ev.meta.repetir) {
@@ -77,6 +83,18 @@ App.calendario = (() => {
       case 'anual': return base.slice(5) === iso.slice(5);
       default: return base === iso;
     }
+  }
+  // O evento cobre o dia se começou nele ou em algum dos dias anteriores dentro da duração.
+  function ocorre(ev, iso) {
+    const d = duracao(ev);
+    for (let k = 0; k <= d; k++) if (comecaEm(ev, App.somarDias(iso, -k))) return true;
+    return false;
+  }
+  // Para eventos de vários dias: "dia 2 de 3" e o horário só no primeiro/último dia.
+  function diaDoEvento(ev, iso) {
+    const d = duracao(ev);
+    for (let k = 0; k <= d; k++) if (comecaEm(ev, App.somarDias(iso, -k))) return { n: k + 1, total: d + 1 };
+    return { n: 1, total: 1 };
   }
   const eventosDoDia = iso => eventos().filter(e => ocorre(e, iso))
     .sort((a, b) => String(a.meta.hora || '99').localeCompare(String(b.meta.hora || '99')));
@@ -101,6 +119,14 @@ App.calendario = (() => {
   };
   const maiuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
   const horario = m => (m.hora ? m.hora + (m.hora_fim ? '–' + m.hora_fim : '') : 'Dia inteiro');
+  const curta = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  function quandoNoDia(e, iso) {
+    const { n, total } = diaDoEvento(e, iso);
+    if (total === 1) return horario(e.meta);
+    const ini = App.somarDias(iso, -(n - 1)); const fim = App.somarDias(ini, total - 1);
+    const hora = n === 1 && e.meta.hora ? `começa ${e.meta.hora} · ` : n === total && e.meta.hora_fim ? `termina ${e.meta.hora_fim} · ` : '';
+    return `${hora}dia ${n} de ${total} (${curta(ini)} a ${curta(fim)})`;
+  }
 
   // ---- edição ----
   function editar(doc, dataInicial) {
@@ -108,6 +134,7 @@ App.calendario = (() => {
     const f = {
       titulo: el('input', { type: 'text', value: m.titulo || (doc ? doc.nome : ''), required: true }),
       data: el('input', { type: 'date', value: String(m.data || '').slice(0, 10), required: true }),
+      data_fim: el('input', { type: 'date', value: String(m.data_fim || '').slice(0, 10) }),
       hora: el('input', { type: 'time', value: m.hora || '' }),
       hora_fim: el('input', { type: 'time', value: m.hora_fim || '' }),
       repetir: el('select', {}, Object.entries(REPETIR).map(([v, r]) => el('option', { value: v, selected: v === (m.repetir || 'nao'), text: r }))),
@@ -115,9 +142,12 @@ App.calendario = (() => {
       tags: el('input', { type: 'text', value: App.lista(m.tags).join(', '), placeholder: 'ex.: aniversário, faculdade' }),
       descricao: el('textarea', { rows: 5, class: 'editor-md', value: doc ? doc.corpo : '' }),
     };
+    f.data.addEventListener('change', () => { if (f.data_fim.value && f.data_fim.value < f.data.value) f.data_fim.value = f.data.value; f.data_fim.min = f.data.value; });
+    f.data_fim.min = f.data.value;
     const corpo = el('div', { class: 'grade-form' },
       App.campo('Título', f.titulo, { largo: true }),
-      App.campo('Data', f.data, { voz: false }),
+      App.campo('Começa no dia', f.data, { voz: false }),
+      App.campo('Termina no dia (vazio = mesmo dia)', f.data_fim, { voz: false }),
       App.campo('Começa às (vazio = dia inteiro)', f.hora, { voz: false }),
       App.campo('Termina às', f.hora_fim, { voz: false }),
       App.campo('Repetir', f.repetir, { voz: false }),
@@ -129,9 +159,10 @@ App.calendario = (() => {
       const t = f.titulo.value.trim();
       if (!t) { f.titulo.focus(); App.toast('Dê um título ao evento.', 'erro'); return; }
       if (!f.data.value) { f.data.focus(); App.toast('Escolha a data.', 'erro'); return; }
+      if (f.data_fim.value && f.data_fim.value < f.data.value) { f.data_fim.focus(); App.toast('O fim não pode ser antes do início.', 'erro'); return; }
       const meta = {
         ...(doc ? doc.meta : {}),
-        tipo: 'evento', titulo: t, data: f.data.value, hora: f.hora.value || null, hora_fim: f.hora_fim.value || null,
+        tipo: 'evento', titulo: t, data: f.data.value, data_fim: f.data_fim.value && f.data_fim.value > f.data.value ? f.data_fim.value : null, hora: f.hora.value || null, hora_fim: f.hora_fim.value || null,
         repetir: f.repetir.value, local: f.local.value.trim() || null, tags: App.tagsDeTexto(f.tags.value),
         criado: m.criado || App.hoje(),
       };
@@ -176,7 +207,7 @@ App.calendario = (() => {
         datas.map(x => el('li', {}, el('span', { text: x.nome }), el('span', { class: 'selo ' + (x.tipo === 'feriado' ? 'perigo' : x.tipo === 'facultativo' ? 'alerta' : 'tag'), text: ROTULO_TIPO[x.tipo] }))),
         evs.map(e => el('li', {},
           el('button', { type: 'button', class: 'link', text: e.meta.titulo || e.nome, onclick: () => editar(e) }),
-          el('span', { class: 'dica', text: [horario(e.meta), e.meta.local, e.meta.repetir && e.meta.repetir !== 'nao' ? REPETIR[e.meta.repetir].toLowerCase() : null].filter(Boolean).join(' · ') }))),
+          el('span', { class: 'dica', text: [quandoNoDia(e, iso), e.meta.local, e.meta.repetir && e.meta.repetir !== 'nao' ? REPETIR[e.meta.repetir].toLowerCase() : null].filter(Boolean).join(' · ') }))),
         prazos.map(t => el('li', {},
           el('button', { type: 'button', class: 'link', text: t.meta.titulo || t.nome, onclick: () => App.tarefas.editar(t) }),
           el('span', { class: 'selo info', text: 'Prazo de tarefa' }))),
