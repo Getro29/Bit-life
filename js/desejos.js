@@ -26,27 +26,81 @@ App.desejos = (() => {
     cotacaoCache = { valor, em: Date.now() };
     return valor;
   }
-  // Busca o PSA 10 em dólar pelo link do PriceCharting, converte e grava o preço em reais no item.
-  async function atualizarPreco(doc) {
-    const r = await fetch(`${URL_PRECO}?url=${encodeURIComponent(doc.meta.link)}`);
-    const dados = await r.json().catch(() => ({}));
-    if (!r.ok || !dados.ok) throw new Error(dados.erro || `servidor respondeu ${r.status}`);
+  // Grava o preço em dólar convertido para reais, sobre a versão mais recente do item.
+  async function gravarDolar(doc, usd, extra = {}) {
     const cotacao = await cotacaoDolar();
-    const meta = { ...doc.meta, preco: Math.round(dados.usd * cotacao * 100) / 100, preco_usd: dados.usd,
+    const atual = App.store.obter(doc.caminho) || doc;
+    const meta = { ...atual.meta, ...extra, preco: Math.round(usd * cotacao * 100) / 100, preco_usd: usd,
       cotacao: Math.round(cotacao * 10000) / 10000, preco_atualizado: App.hoje() };
-    await App.store.gravar(doc.caminho, meta, doc.corpo);
+    await App.store.gravar(atual.caminho, meta, atual.corpo);
     return meta;
+  }
+  // Busca o PSA 10 em dólar pelo link do PriceCharting. carta_id guarda a carta achada: as próximas buscas gastam menos.
+  async function atualizarPreco(doc) {
+    const id = doc.meta.carta_id;
+    const r = await fetch(`${URL_PRECO}?url=${encodeURIComponent(doc.meta.link)}${id ? `&id=${encodeURIComponent(id)}` : ''}`);
+    const dados = await r.json().catch(() => ({}));
+    const achada = dados.carta?.id ? String(dados.carta.id) : null;
+    if (!r.ok || !dados.ok) {
+      if (achada && achada !== String(id || '')) {
+        const atual = App.store.obter(doc.caminho) || doc;
+        await App.store.gravar(atual.caminho, { ...atual.meta, carta_id: achada }, atual.corpo);
+      }
+      throw Object.assign(new Error(dados.erro || `servidor respondeu ${r.status}`), { limite: r.status === 429 });
+    }
+    return gravarDolar(doc, dados.usd, achada ? { carta_id: achada } : {});
   }
   async function atualizarVarios(docs, botao) {
     if (!docs.length) { App.toast('Nenhum item com link do PriceCharting.'); return; }
+    // Em lote: pula as já atualizadas hoje e começa pelas mais antigas, para o limite diário render.
+    const fila = docs.length === 1 ? docs : docs.filter(d => d.meta.preco_atualizado !== App.hoje())
+      .sort((a, b) => String(a.meta.preco_atualizado || '').localeCompare(String(b.meta.preco_atualizado || '')));
+    if (!fila.length) { App.toast('As cartas já foram atualizadas hoje.'); return; }
     if (botao) botao.disabled = true;
     let ok = 0; const falhas = [];
-    for (const d of docs) {
-      try { await atualizarPreco(d); ok++; } catch (e) { falhas.push(`${d.meta.titulo}: ${e.message}`); }
+    for (const [i, d] of fila.entries()) {
+      try { await atualizarPreco(d); ok++; } catch (e) {
+        if (e.limite) { falhas.push(...fila.slice(i).map(() => e.message)); break; }
+        falhas.push(`${d.meta.titulo}: ${e.message}`);
+      }
     }
     if (botao) botao.disabled = false;
     if (ok) App.toast(`${ok} preço(s) atualizado(s) pelo PSA 10.`);
-    if (falhas.length) App.toast(`Não atualizei ${falhas.length}: ${falhas.slice(0, 2).join(' · ')}`, 'erro');
+    if (falhas.length) App.toast(`Não atualizei ${falhas.length}: ${[...new Set(falhas)].slice(0, 2).join(' · ')}`, 'erro');
+  }
+  // "1,234.56", "1.234,56", "1234,5" e "1,234" → número. O último separador só é decimal com 1 ou 2 dígitos depois.
+  function lerDolar(texto) {
+    const t = String(texto || '').replace(/[^\d.,]/g, '');
+    const m = t.match(/^(.*)[.,](\d{1,2})$/);
+    const n = m ? Number(`${m[1].replace(/[.,]/g, '') || 0}.${m[2]}`) : Number(t.replace(/[.,]/g, ''));
+    return n > 0 && isFinite(n) ? n : null;
+  }
+  // Preço na mão: a pessoa vê o PSA 10 no PriceCharting e digita em dólar; não depende da API.
+  function precoNaMao(doc) {
+    const valor = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 125,50', autocomplete: 'off' });
+    const conta = el('p', { class: 'dica', 'aria-live': 'polite' });
+    valor.addEventListener('input', async () => {
+      const usd = lerDolar(valor.value);
+      if (!usd) { conta.textContent = ''; return; }
+      try { const c = await cotacaoDolar(); if (lerDolar(valor.value) === usd) conta.textContent = `US$ ${usd.toFixed(2).replace('.', ',')} = ${brl(usd * c)}`; }
+      catch (e) { conta.textContent = e.message; }
+    });
+    const salvar = async () => {
+      const usd = lerDolar(valor.value);
+      if (!usd) { valor.focus(); App.toast('Digite o preço em dólar.', 'erro'); return; }
+      const ok = await App.tentar(() => gravarDolar(doc, usd), 'Não foi possível salvar o preço');
+      if (ok) { dlg.close(); App.toast('Preço salvo em reais.'); }
+    };
+    valor.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } });
+    const dlg = App.dialogo(`Preço de ${doc.meta.titulo}`, el('div', { class: 'grade-form' },
+      el('p', { class: 'dica campo largo' }, 'Veja o valor PSA 10 na página da carta e digite aqui. ',
+        el('a', { href: doc.meta.link, target: '_blank', rel: 'noopener noreferrer', text: 'Abrir no PriceCharting' })),
+      App.campo('PSA 10 em dólar (US$)', valor, { largo: true, voz: false }), conta), [
+      el('span', { class: 'espaco' }),
+      el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
+      el('button', { type: 'button', text: 'Salvar', onclick: salvar }),
+    ]);
+    valor.focus();
   }
   const ORDENS = { favoritos: 'Favoritos (arraste para ordenar)', 'preco-desc': 'Maior preço primeiro', 'preco-asc': 'Menor preço primeiro' };
   const lerOrdem = () => { try { const o = localStorage.getItem(CHAVE_ORDEM); return o in ORDENS ? o : 'preco-desc'; } catch { return 'preco-desc'; } };
@@ -101,6 +155,8 @@ App.desejos = (() => {
       const ok = await App.tentar(async () => {
         const meta = { ...(doc ? doc.meta : {}), tipo: 'desejo', titulo: t, preco: Number(f.preco.value) || 0,
           link: f.link.value.trim() || null, imagem_url: f.imagem_url.value.trim() || null, comprado: !!m.comprado, criado: m.criado || App.hoje() };
+        // Link trocado = outra carta: esquece a que estava guardada.
+        if (meta.link !== (m.link || null)) delete meta.carta_id;
         if (arquivo) {
           if (!/^image\//.test(arquivo.type)) throw new Error(`"${arquivo.name}" não é uma imagem`);
           const ext = (arquivo.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
@@ -143,6 +199,7 @@ App.desejos = (() => {
         m.preco_usd ? el('span', { class: 'dica desejo-usd', text: `PSA 10 US$ ${Number(m.preco_usd).toFixed(2).replace('.', ',')}${m.preco_atualizado ? ' · ' + App.fmtData(m.preco_atualizado).slice(0, 5) : ''}` }) : null,
         URL_PRECO && ehPriceCharting(m.link) ? el('button', { type: 'button', class: 'secundario pequeno', text: '↻ Atualizar preço',
           onclick: e => atualizarVarios([doc], e.currentTarget) }) : null,
+        ehPriceCharting(m.link) ? el('button', { type: 'button', class: 'secundario pequeno', text: 'Preço na mão', onclick: () => precoNaMao(doc) }) : null,
         el('div', { class: 'acoes' },
           el('label', { class: 'opcao' }, el('input', { type: 'checkbox', checked: !!m.comprado, onchange: e => marcar(doc, e.target.checked) }), ' Comprado'),
           m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer', text: 'Ver loja' }) : null)));
@@ -213,10 +270,10 @@ App.desejos = (() => {
       const arrastavel = ordem === 'favoritos' && !q && docs.length > 1;
       const lista = el('ul', { class: 'lista-desejos' + (arrastavel ? ' arrastavel' : '') }, docs.map(d => cartao(d, arrastavel)));
       if (arrastavel) ativarArrasto(lista);
-      area.replaceChildren(
+      area.replaceChildren(...[
         arrastavel ? el('p', { class: 'dica', text: 'Arraste pela alça ⠿ para mudar a ordem: o primeiro é o mais favorito.' })
           : ordem === 'favoritos' && q ? el('p', { class: 'dica', text: 'Limpe a pesquisa para arrastar e mudar a ordem.' }) : null,
-        docs.length ? lista : el('p', { class: 'vazio', text: q ? `Nada encontrado para "${termo.trim()}".` : aba === 'preco' ? 'Nenhum item com preço.' : 'Nenhum item aguardando preço.' }));
+        docs.length ? lista : el('p', { class: 'vazio', text: q ? `Nada encontrado para "${termo.trim()}".` : aba === 'preco' ? 'Nenhum item com preço.' : 'Nenhum item aguardando preço.' })].filter(Boolean));
     };
     busca.addEventListener('input', () => { termo = busca.value; desenharLista(); });
     const desenhar = () => {

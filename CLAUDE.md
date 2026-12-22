@@ -183,7 +183,8 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
   `| Hora | SEG | … | DOM |` com uma linha por hora (`| 05:00 | CORRER | | … |`). Semana fixa que vale para toda semana
   (decisão do usuário); os antigos `Timebox/AAAA-MM-DD-*.md` ficam na pasta, sem uso.
 - **desejo** (`Financeiro/Desejos/<slug>.md`, fotos em `Financeiro/Desejos/imagens/`): `tipo, titulo, preco, imagem
-  ou imagem_url, link, comprado, criado` — aba "Lista de desejos" em Finanças (`js/desejos.js`).
+  ou imagem_url, link, comprado, criado, preco_usd, cotacao, preco_atualizado, carta_id` (id da carta na API de preços;
+  apagado quando o link muda) — aba "Lista de desejos" em Finanças (`js/desejos.js`).
 - **metas_dieta:** `tipo, calorias, proteina_g, carboidrato_g, gordura_g, agua_ml, peso_meta_kg`.
 - **dieta_dia:** `tipo, data, peso_kg, agua_ml, calorias, proteina_g, carboidrato_g, gordura_g`
   (totais recalculados) — corpo: tabela `| Refeição | Alimento | kcal | Proteína (g) | Carboidrato (g) | Gordura (g) |`.

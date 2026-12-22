@@ -6,7 +6,8 @@
 //
 // Uso: GET https://preco-carta.<sua-conta>.workers.dev/?url=<link do pricecharting>
 //      ou ?nome=Mega%20Kangaskhan%20ex&numero=89&japones=1
-// Resposta: { ok, usd, fonte, carta: { nome, colecao, numero, idioma }, vendas }
+//      Com &id=<tcgPlayerId> (devolvido em carta.id) pula a procura e gasta menos créditos.
+// Só aceita chamadas vindas do Bit-life. Resposta: { ok, usd, fonte, carta: { id, nome, colecao, numero, idioma }, vendas }
 //
 // Também: GET ?livro=<link da página de um livro> (Skoob, Goodreads, Amazon, editora…)
 // Resposta: { ok, livro: { titulo, autor, ano, capa, paginas, isbn } }. Só aceita chamadas vindas do Bit-life.
@@ -41,7 +42,7 @@ function lerLinkPriceCharting(link) {
   const japones = /^pokemon-japanese-/.test(m[1]);
   const colecao = m[1].replace(/^pokemon-(japanese-)?/, '').replace(/-/g, ' ');
   const partes = m[2].split('-');
-  const numero = /^\d+$/.test(partes[partes.length - 1]) ? partes.pop() : '';
+  const numero = /^(?:tg|gg|sv|rc|swsh|sm|xy|bw|dp)?\d+$/i.test(partes[partes.length - 1]) ? partes.pop() : '';
   return { nome: partes.join(' '), numero, japones, colecao };
 }
 
@@ -59,6 +60,19 @@ function precoPsa10(carta) {
     if (usd) return { usd, vendas: p.salesCount ?? p.count ?? null };
   }
   return null;
+}
+
+// Escolhe a carta certa entre as devolvidas. Com número no link, só aceita o mesmo número:
+// é melhor dizer "não encontrada" do que gravar o preço de outra carta.
+function escolherCarta(cartas, alvo) {
+  const nrm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const numero = t => nrm(String(t || '').split('/')[0]).replace(/^([a-z]*)0+(?=\d)/, '$1');
+  const daColecao = c => !!alvo.colecao && nrm(c.setName || c.set?.name).includes(nrm(alvo.colecao));
+  const servem = alvo.numero ? cartas.filter(c => numero(c.cardNumber || c.number) === numero(alvo.numero)) : cartas;
+  const certas = servem.filter(daColecao);
+  if (certas.length) return certas[0];
+  // Fora da coleção esperada, só aceita se houver uma única candidata.
+  return servem.length === 1 ? servem[0] : null;
 }
 
 // ---------- livro a partir de um link ----------
@@ -156,48 +170,50 @@ export default {
         return r.erro ? resposta({ ok: false, erro: r.erro }, 422, origem) : resposta({ ok: true, ...r }, 200, origem);
       } catch (e) { return resposta({ ok: false, erro: 'não consegui abrir esse link' }, 502, origem); }
     }
+    // Só o Bit-life consulta preços: cada consulta gasta crédito da API.
+    if (!ehOrigemOk(origem)) return resposta({ ok: false, erro: 'origem não permitida' }, 403, origem);
     if (!env.PPT_API_KEY) return resposta({ ok: false, erro: 'chave da API não configurada no Worker' }, 500, origem);
 
     const q = new URL(req.url).searchParams;
+    const id = /^\d{1,12}$/.test(q.get('id') || '') ? q.get('id') : null;
     const alvo = q.get('url') ? lerLinkPriceCharting(q.get('url'))
       : q.get('nome') ? { nome: q.get('nome').slice(0, 80), numero: (q.get('numero') || '').slice(0, 10), japones: q.get('japones') === '1', colecao: '' } : null;
     if (!alvo || !alvo.nome) return resposta({ ok: false, erro: 'link do PriceCharting inválido ou nome vazio' }, 400, origem);
 
-    // Economia de créditos (plano grátis = 100/dia): 1º busca leve sem eBay (poucas cartas),
-    // 2º pede o eBay só da carta escolhida, pelo tcgPlayerId.
     const chamar = async params => {
-      const r = await fetch(`${API}?${params}`, { headers: { Authorization: `Bearer ${env.PPT_API_KEY}` } });
-      if (r.status === 429) throw Object.assign(new Error('limite diário da API atingido; tente amanhã'), { status: 429 });
+      if (alvo.japones) params.language = 'japanese';
+      const r = await fetch(`${API}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${env.PPT_API_KEY}` } });
+      if (r.status === 429) throw Object.assign(new Error('limite da API atingido; tente mais tarde ou use "Preço na mão"'), { status: 429 });
+      if (r.status === 404) return [];
       if (!r.ok) throw Object.assign(new Error(`PokemonPriceTracker respondeu ${r.status}`), { status: 502 });
       const corpo = await r.json();
       return Array.isArray(corpo?.data) ? corpo.data : corpo?.data ? [corpo.data] : [];
     };
-    let cartas;
+    const idDe = c => c.tcgPlayerId || c.tcgplayerId || null;
     try {
-      const busca = new URLSearchParams({ search: alvo.nome, limit: '5' });
-      if (alvo.japones) busca.set('language', 'japanese');
-      cartas = await chamar(busca);
-    } catch (e) { return resposta({ ok: false, erro: e.message }, e.status || 502, origem); }
-
-    // Prefere a carta com o mesmo número e com a coleção parecida.
-    const nrm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const numeroDe = c => String(c.cardNumber || c.number || '').split('/')[0].replace(/^0+/, '');
-    const pontos = c => (alvo.numero && numeroDe(c) === alvo.numero.replace(/^0+/, '') ? 2 : 0)
-      + (alvo.colecao && nrm(c.setName || c.set?.name).includes(nrm(alvo.colecao)) ? 1 : 0);
-    const ordenadas = cartas.slice().sort((a, b) => pontos(b) - pontos(a)).slice(0, 2);
-    for (const base of ordenadas) {
-      let c = base;
-      const id = base.tcgPlayerId || base.tcgplayerId || base.id;
-      try {
-        const detalhe = await chamar(new URLSearchParams(id ? { tcgPlayerId: String(id), includeEbay: 'true' }
-          : { search: alvo.nome, includeEbay: 'true', limit: '1', ...(alvo.japones ? { language: 'japanese' } : {}) }));
-        if (detalhe[0]) c = { ...base, ...detalhe[0] };
-      } catch (e) { return resposta({ ok: false, erro: e.message }, e.status || 502, origem); }
+      // Créditos (plano grátis = 100/dia, 1 por carta devolvida): com o id já conhecido gasta só 2.
+      // Sem id: procura dentro da coleção (até 3 cartas); se não achar, procura só pelo nome (até 10).
+      let escolhida = null; let vistas = [];
+      if (!id) {
+        if (alvo.colecao) {
+          vistas = await chamar({ search: alvo.nome, set: alvo.colecao, limit: '3' });
+          escolhida = escolherCarta(vistas, alvo);
+        }
+        if (!escolhida) {
+          vistas = await chamar({ search: alvo.nome, limit: '10' });
+          escolhida = escolherCarta(vistas, alvo);
+        }
+        if (!escolhida || !idDe(escolhida)) return resposta({ ok: false, erro: 'carta não encontrada; use "Preço na mão"',
+          encontradas: vistas.slice(0, 5).map(c => `${c.name} · ${c.setName || ''} · ${c.cardNumber || ''}`) }, 404, origem);
+      }
+      const idFinal = String(id || idDe(escolhida));
+      const detalhe = (await chamar({ tcgPlayerId: idFinal, includeEbay: 'true' }))[0];
+      const c = { ...escolhida, ...detalhe };
+      const carta = { id: idFinal, nome: c.name || '', colecao: c.setName || c.set?.name || '', numero: c.cardNumber || '', idioma: c.language || '' };
       const p = precoPsa10(c);
-      if (p) return resposta({ ok: true, usd: p.usd, vendas: p.vendas, fonte: 'eBay PSA 10 (PokemonPriceTracker)',
-        carta: { nome: c.name, colecao: c.setName || c.set?.name || '', numero: c.cardNumber || '', idioma: c.language || '' } }, 200, origem);
-    }
-    return resposta({ ok: false, erro: cartas.length ? 'carta encontrada, mas sem vendas PSA 10 registradas' : 'carta não encontrada',
-      encontradas: cartas.slice(0, 5).map(c => `${c.name} · ${c.setName || ''} · ${c.cardNumber || ''}`) }, 404, origem);
+      // Mesmo sem preço devolve a carta, para o site guardar o id e não pagar a procura de novo.
+      if (!p) return resposta({ ok: false, erro: 'carta encontrada, mas sem vendas PSA 10 registradas', carta }, 404, origem);
+      return resposta({ ok: true, usd: p.usd, vendas: p.vendas, fonte: 'eBay PSA 10 (PokemonPriceTracker)', carta }, 200, origem);
+    } catch (e) { return resposta({ ok: false, erro: e.message }, e.status || 502, origem); }
   },
 };
