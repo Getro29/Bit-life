@@ -70,6 +70,7 @@ App.notas = (() => {
       const materia = f.materia.value.trim() || 'Geral';
       const meta = {
         ...(doc ? doc.meta : {}),
+        ...(!doc && inicial.fonte ? { fonte: inicial.fonte } : {}),
         tipo: 'nota', titulo: t, materia, criado: m.criado || App.hoje(), atualizado: App.hoje(),
         revisar_em: f.revisar.value || null, tags: App.tagsDeTexto(f.tags.value),
       };
@@ -99,6 +100,54 @@ App.notas = (() => {
     ]);
     dlg.classList.add('grande');
     f.titulo.focus();
+  }
+
+  // Nota de vídeo: o servidor lê a legenda e a fala do TikTok/Reels e devolve um rascunho.
+  // Nada é gravado aqui: o rascunho abre no editor para a pessoa revisar e salvar.
+  const URL_VIDEO = 'https://preco-carta.getrocalebe2908.workers.dev/?video=';
+  const idDoVideo = l => String(l || '').match(/tiktok\.com\/.*?\/(?:video|photo)\/(\d+)|instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/i)?.slice(1).find(Boolean) || null;
+  const notaDoVideo = link => { const id = idDoVideo(link); return id ? todas().find(d => idDoVideo(d.meta.fonte) === id) : null; };
+
+  function deVideo() {
+    const link = el('input', { type: 'url', placeholder: 'https://www.tiktok.com/… ou https://www.instagram.com/reel/…', autocomplete: 'off' });
+    const estadoTexto = el('p', { class: 'dica largo', role: 'status', text: 'O link vai para o servidor do Bit-life, que lê a legenda e a fala e pede o resumo a uma IA. Você revisa antes de salvar.' });
+    let fechado = false;
+    const jaExiste = url => {
+      const doc = notaDoVideo(url);
+      if (!doc) return false;
+      dlg.close(); App.toast('Esse vídeo já tem uma nota.'); editar(doc);
+      return true;
+    };
+    const criar = async () => {
+      const achado = link.value.match(/https?:\/\/\S+/)?.[0];
+      if (!achado || !/(tiktok|instagram)\.com\//i.test(achado)) { link.focus(); App.toast('Cole o link de um vídeo do TikTok ou do Reels.', 'erro'); return; }
+      if (jaExiste(achado)) return;
+      botao.disabled = link.disabled = true; estadoTexto.textContent = 'Lendo o vídeo e escrevendo o resumo…';
+      try {
+        const r = await fetch(URL_VIDEO + encodeURIComponent(achado));
+        const d = await r.json().catch(() => ({}));
+        if (fechado) return;
+        if (!r.ok || !d.ok) throw new Error(d.erro || `o servidor respondeu ${r.status}`);
+        if (jaExiste(d.nota.fonte)) return;
+        dlg.close();
+        // Usa a matéria que a pessoa já tem, se o nome for igual a menos de acento e maiúscula.
+        const materia = materias().map(([n]) => n).find(n => App.slug(n) === App.slug(d.nota.materia)) || d.nota.materia;
+        editar(null, { ...d.nota, materia, revisar_em: App.somarDias(App.hoje(), 7) });
+        App.toast(d.aviso || 'Rascunho pronto. Revise e salve.');
+      } catch (e) {
+        if (fechado) return;
+        estadoTexto.textContent = `Não deu: ${e instanceof TypeError ? 'sem conexão com o servidor' : e.message}.`;
+        botao.disabled = link.disabled = false; link.focus();
+      }
+    };
+    link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); criar(); } });
+    const botao = el('button', { type: 'button', text: 'Criar nota', onclick: criar });
+    const dlg = App.dialogo('Nota de vídeo', el('div', { class: 'grade-form' },
+      App.campo('Link do TikTok ou Reels', link, { largo: true, voz: false }), estadoTexto), [
+      el('span', { class: 'espaco' }),
+      el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }), botao]);
+    dlg.addEventListener('close', () => { fechado = true; });
+    link.focus();
   }
 
   function visualizar(doc) {
@@ -155,7 +204,9 @@ App.notas = (() => {
     container.replaceChildren(
       el('header', { class: 'cabecalho-tela' },
         el(opcoes.embutido ? 'h2' : 'h1', { text: 'Notas' }),
-        el('button', { type: 'button', text: '+ Nova nota', onclick: () => editar(null) })),
+        el('div', { class: 'acoes' },
+          el('button', { type: 'button', class: 'secundario', text: 'Nota de vídeo', onclick: deVideo }),
+          el('button', { type: 'button', text: '+ Nova nota', onclick: () => editar(null) }))),
       chips,
       el('div', { class: 'duas-colunas' },
         el('div', { class: 'coluna-lista' },

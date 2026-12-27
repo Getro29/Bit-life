@@ -429,3 +429,7 @@ encerra só no fim do período.
   livros dos amigos (botão "+"). Clicar num livro da minha lista edita capa/autor/ano. "Compartilhar minha lista" gera a
   arte 1080x1350 "Essa é minha lista" (canvas); as capas passam pelo Worker (`?imagem=`) só para liberar o CORS.
   O Worker também lê livro por link (`?livro=`); as duas rotas só respondem a origens do Bit-life.
+- Nota de vídeo (botão em Notas): cola o link do TikTok/Reels, o Worker (`?video=`) lê a legenda e, no TikTok, a fala
+  transcrita, pede o resumo ao Workers AI (binding `AI`) e devolve um rascunho; a pessoa revisa e salva (`fonte` = link).
+  Limite por dia no servidor (15 por IP, 120 no total) contado no D1 `bitlife-limites` (binding `DB`, `limites.sql`).
+  Legenda curta e sem fala: não usa a IA, abre a nota para completar. Reels só tem a legenda.
