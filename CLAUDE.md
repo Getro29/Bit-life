@@ -182,6 +182,8 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
 - **timebox_semana** (`Timebox/semana-dia.md` e `semana-estudo.md`): `tipo, contexto (dia|estudo)` — corpo = tabela
   `| Hora | SEG | … | DOM |` com uma linha por hora (`| 05:00 | CORRER | | … |`). Semana fixa que vale para toda semana
   (decisão do usuário); os antigos `Timebox/AAAA-MM-DD-*.md` ficam na pasta, sem uso.
+- **plano** (`Financeiro/Planejamento/<slug>.md`): `tipo, titulo, data, valor, guardado, concluido, criado`, anotações no corpo
+  — aba "Planejamento" em Finanças (`js/planejamento.js`). O `guardado` não mexe no Caixa.
 - **desejo** (`Financeiro/Desejos/<slug>.md`, fotos em `Financeiro/Desejos/imagens/`): `tipo, titulo, preco, imagem
   ou imagem_url, link, comprado, criado` (o preço é digitado em reais) — aba "Lista de desejos" em Finanças (`js/desejos.js`).
 - **metas_dieta:** `tipo, calorias, proteina_g, carboidrato_g, gordura_g, agua_ml, peso_meta_kg`.

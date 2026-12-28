@@ -490,7 +490,7 @@ App.financeiro = (() => {
     if (ativas().length && !sincronizando) sincronizar().then(mudou => { if (mudou && container.isConnected) redesenhar(); }).catch(e => console.error(e));
     const mes = estado.mes;
     const hoje = App.hoje();
-    const abas = [['caixa', 'Caixa'], ['investimentos', 'Investimentos'], ['desejos', 'Lista de desejos']];
+    const abas = [['caixa', 'Caixa'], ['investimentos', 'Investimentos'], ['planejamento', 'Planejamento'], ['desejos', 'Lista de desejos']];
     const irMes = m => { estado.mes = m; estado.fatia = null; redesenhar(); };
     container.replaceChildren(
       el('header', { class: 'cabecalho-tela' },
@@ -503,10 +503,10 @@ App.financeiro = (() => {
           mes !== hoje.slice(0, 7) ? el('button', { type: 'button', class: 'secundario pequeno', text: 'Este mês', onclick: () => irMes(hoje.slice(0, 7)) }) : null) : null),
       el('div', { class: 'alternador abas-financas', role: 'group', 'aria-label': 'Abas de Finanças' }, abas.map(([v, r]) => el('button', {
         type: 'button', 'aria-pressed': String(estado.aba === v), text: r, onclick: () => { estado.aba = v; estado.fatia = null; redesenhar(); } }))),
-      ...(estado.aba === 'investimentos' ? investimentos(redesenhar) : estado.aba === 'desejos' ? App.desejos.secao() : caixa(redesenhar)));
+      ...(estado.aba === 'investimentos' ? investimentos(redesenhar) : estado.aba === 'planejamento' ? App.planejamento.secao() : estado.aba === 'desejos' ? App.desejos.secao() : caixa(redesenhar)));
   }
 
   // Lançamentos de um dia (o Calendário mostra pagamentos e recebimentos).
   const doDia = iso => doMes(iso.slice(0, 7)).filter(i => i.data === iso);
-  return { totalInvestido: () => soma(todos().filter(i => i.tipo === 'poupanca' && i.situacao !== 'previsto')), render, resumo, planejados, brl, doMes, doDia, editar, totais, todos, saldoGeral, adicionar, remover, CATEGORIAS };
+  return { totalInvestido: () => soma(todos().filter(i => i.tipo === 'poupanca' && i.situacao !== 'previsto')), render, resumo, planejados, brl, valorDeTexto, doMes, doDia, editar, totais, todos, saldoGeral, adicionar, remover, CATEGORIAS };
 })();

@@ -1087,3 +1087,20 @@ body.arrastando-desejo .desejo-capa img { pointer-events: none; }
 .lista-amigo { margin-top: 12px; }
 .lista-amigo > summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
 .livro-desafio button.obra { cursor: pointer; }
+
+/* Finanças: aba Planejamento */
+.lista-planos { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.plano { display: flex; flex-direction: column; gap: 8px; margin: 0; min-width: 0; }
+.plano p { margin: 0; }
+.plano-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.plano-nome { font-size: 1.1rem; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.plano-data { color: var(--texto-suave); }
+.plano-barra { max-width: none; }
+.plano-notas { white-space: pre-line; overflow-wrap: anywhere; }
+.plano .acoes { margin-top: auto; justify-content: space-between; }
+.plano-acoes { margin-bottom: 16px; }
+.planos-feitos { margin-top: 20px; }
+.planos-feitos summary { cursor: pointer; margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .abas-financas { display: grid; grid-template-columns: 1fr 1fr; }
+}
