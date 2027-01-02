@@ -105,7 +105,7 @@ App.cadernos = (() => {
   }
 
   async function excluir(doc) {
-    if (!App.confirmar(`Mover o caderno "${titulo(doc)}" e as imagens dele para a lixeira?`)) return;
+    if (!await App.confirmar(`Mover o caderno "${titulo(doc)}" e as imagens dele para a lixeira?`)) return;
     await App.tentar(async () => {
       for (const l of String(doc.corpo || '').split('\n')) {
         const m = l.match(IMG);

@@ -3,6 +3,8 @@
 App.tarefas = (() => {
   const { el } = App;
   const PASTA = 'Tarefas';
+  const PASTA_ANEXOS = 'Tarefas/anexos'; // meta.anexos: lista de caminhos
+  const LIMITE_ANEXO = 30 * 1024 * 1024;
   const STATUS = { 'a-fazer': 'A fazer', fazendo: 'Fazendo', feita: 'Feita' };
   const PRIORIDADE = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
   const estado = { visao: 'lista', filtro: 'abertas', busca: '' };
@@ -49,9 +51,21 @@ App.tarefas = (() => {
       el('input', { type: 'checkbox', id, checked: feita, onchange: e => mudarStatus(doc, e.target.checked ? 'feita' : 'a-fazer') }),
       el('div', { class: 'tarefa-info' },
         el('label', { for: id, class: 'tarefa-titulo', text: titulo(doc) }),
-        el('div', { class: 'selos' }, doc.meta.status === 'fazendo' ? selo('Fazendo', 'info') : null, selosPrazo(doc))),
+        el('div', { class: 'selos' }, doc.meta.status === 'fazendo' ? selo('Fazendo', 'info') : null, selosPrazo(doc), botoesAnexo(doc))),
       el('button', { type: 'button', class: 'icone', 'aria-label': 'Editar ' + titulo(doc), onclick: () => editar(doc) }, App.icone('lapis')));
   }
+
+  const nomeAnexo = c => String(c).split('/').pop();
+  const abrirAnexo = c => App.tentar(() => App.abrirArquivo(String(c)), 'Não foi possível abrir o anexo');
+  const botoesAnexo = doc => App.lista(doc.meta.anexos).map(c => el('button', { type: 'button', class: 'selo anexo', title: 'Abrir anexo', 'aria-label': `Abrir anexo ${nomeAnexo(c)}`, onclick: () => abrirAnexo(c) },
+    App.icone('clipe'), ' ' + nomeAnexo(c)));
+  async function guardarAnexo(arquivo) {
+    const partes = arquivo.name.split('.'); let ext = partes.length > 1 ? partes.pop().toLowerCase() : 'bin';
+    if (!/^[a-z0-9]{1,8}$/.test(ext)) ext = 'bin';
+    if (ext === 'md') ext = 'txt'; // .md dentro de Tarefas seria lido como nota do Bit-life
+    return App.store.gravarBinario(PASTA_ANEXOS, App.slug(partes.join('.')) || 'anexo', ext, arquivo);
+  }
+  const jogarFora = async caminhos => { for (const c of caminhos) if (await App.store.existe(c)) await App.store.moverParaLixeira(c, { avisar: false }); };
 
   function grupos(docs) {
     const g = [['Atrasadas', []], ['Hoje', []], ['Próximos 7 dias', []], ['Depois', []], ['Sem prazo', []], ['Concluídas', []]];
@@ -89,7 +103,7 @@ App.tarefas = (() => {
         el('h3', {}, STATUS[s], ' ', el('span', { class: 'contador', text: l.length })),
         el('ul', {}, l.map(d => el('li', { class: 'cartao' },
           el('button', { type: 'button', class: 'cartao-titulo', text: titulo(d), onclick: () => editar(d) }),
-          el('div', { class: 'selos' }, selosPrazo(d)),
+          el('div', { class: 'selos' }, selosPrazo(d), botoesAnexo(d)),
           el('div', { class: 'cartao-acoes' },
             i > 0 ? el('button', { type: 'button', class: 'icone', 'aria-label': `Mover para ${STATUS[ordem[i - 1]]}`, onclick: () => mudarStatus(d, ordem[i - 1]) }, App.icone('esquerda')) : null,
             i < ordem.length - 1 ? el('button', { type: 'button', class: 'icone', 'aria-label': `Mover para ${STATUS[ordem[i + 1]]}`, onclick: () => mudarStatus(d, ordem[i + 1]) }, App.icone('direita')) : null)))));
@@ -111,6 +125,22 @@ App.tarefas = (() => {
       area: el('input', { type: 'text', value: m.area || '', placeholder: 'ex.: faculdade, trabalho' }),
       tags: el('input', { type: 'text', value: App.lista(m.tags).join(', '), placeholder: 'separadas por vírgula' }),
     };
+    const antigos = App.lista(m.anexos).map(String); let manter = [...antigos]; let novos = [];
+    const listaAnexos = el('ul', { class: 'lista-anexos' });
+    const desenharAnexos = () => listaAnexos.replaceChildren(
+      ...manter.map(c => el('li', {}, el('button', { type: 'button', class: 'link', text: nomeAnexo(c), onclick: () => abrirAnexo(c) }),
+        el('button', { type: 'button', class: 'icone', 'aria-label': `Tirar anexo ${nomeAnexo(c)}`, onclick: () => { manter = manter.filter(x => x !== c); desenharAnexos(); } }, App.icone('fechar')))),
+      ...novos.map(a => el('li', {}, el('span', {}, a.name, el('span', { class: 'dica', text: ' · novo' })),
+        el('button', { type: 'button', class: 'icone', 'aria-label': `Tirar anexo ${a.name}`, onclick: () => { novos = novos.filter(x => x !== a); desenharAnexos(); } }, App.icone('fechar')))));
+    const escolherAnexo = el('input', { type: 'file', multiple: true, id: 'tarefa-anexo', class: 'sr', onchange: e => {
+      for (const a of e.target.files) {
+        if (a.size > LIMITE_ANEXO) App.toast(`"${a.name}" passa de 30 MB.`, 'erro');
+        else if (!a.size) App.toast(`"${a.name}" está vazio.`, 'erro');
+        else novos.push(a);
+      }
+      e.target.value = ''; desenharAnexos();
+    } });
+    desenharAnexos();
     const corpo = el('div', { class: 'grade-form' },
       App.campo('Título', f.titulo, { largo: true }),
       App.campo('Status', f.status, { voz: false }),
@@ -118,7 +148,9 @@ App.tarefas = (() => {
       App.campo('Prazo', f.prazo, { voz: false }),
       App.campo('Área', f.area),
       App.campo('Tags', f.tags, { largo: true }),
-      App.campo('Descrição (Markdown)', f.descricao, { largo: true }));
+      App.campo('Descrição (Markdown)', f.descricao, { largo: true }),
+      el('div', { class: 'campo largo' }, el('span', { class: 'rotulo-anexos', text: 'Anexos' }), listaAnexos,
+        el('div', { class: 'acoes' }, escolherAnexo, el('label', { for: 'tarefa-anexo', class: 'botao secundario' }, App.icone('clipe'), ' Anexar arquivo'))));
 
     const salvar = async () => {
       const t = f.titulo.value.trim();
@@ -133,16 +165,23 @@ App.tarefas = (() => {
       if (virouFeita) meta.concluido = App.hoje();
       if (meta.status !== 'feita') meta.concluido = null;
       const ok = await App.tentar(async () => {
-        const salvo = doc ? await App.store.gravar(doc.caminho, meta, f.descricao.value)
-          : await App.store.criar(PASTA, t, meta, f.descricao.value);
+        const gravados = []; let salvo;
+        try {
+          for (const a of novos) gravados.push(await guardarAnexo(a));
+          const anexos = [...manter, ...gravados];
+          if (anexos.length || antigos.length) meta.anexos = anexos;
+          salvo = doc ? await App.store.gravar(doc.caminho, meta, f.descricao.value)
+            : await App.store.criar(PASTA, t, meta, f.descricao.value);
+        } catch (e) { await jogarFora(gravados).catch(() => {}); throw e; } // não deixa anexo solto se a tarefa não salvou
+        await jogarFora(antigos.filter(c => !manter.includes(c))).catch(e => console.warn(e));
         if (virouFeita) App.gamificacao.registrarEvento('tarefa_concluida', salvo.caminho, { prioridade: meta.prioridade });
         return salvo;
       }, 'Não foi possível salvar');
       if (ok) { dlg.close(); App.toast('Tarefa salva.'); aoSalvar?.(ok); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
-      const ok = await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir');
+      if (!await App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
+      const ok = await App.tentar(async () => { await jogarFora(antigos); await App.store.moverParaLixeira(doc.caminho); return true; }, 'Não foi possível excluir');
       if (ok) { dlg.close(); App.toast('Tarefa movida para .lixeira/'); }
     };
     const dlg = App.dialogo(doc ? 'Editar tarefa' : 'Nova tarefa', corpo, [

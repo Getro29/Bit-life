@@ -46,7 +46,7 @@ App.compartilhar = (() => {
     return null;
   }
 
-  const link = cartao => `${location.origin}${location.pathname}#/ver?d=${codificar(cartao)}`;
+  const link = cartao => `${App.nuvem?.endereco || location.origin + location.pathname}#/ver?d=${codificar(cartao)}`;
   function frase(c) {
     const quem = c.nome || 'Alguém';
     if (c.t === 'livro') return `${quem} ${c.s === 'lido' ? 'terminou de ler' : 'está lendo'} "${c.titulo}"${c.autor ? `, de ${c.autor}` : ''}.`;

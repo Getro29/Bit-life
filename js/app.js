@@ -13,6 +13,7 @@ window.App = (() => {
     lapis: 'M4 20h4L19 9l-4-4L4 16v4z|M13 7l4 4',
     esquerda: 'M15 6l-6 6 6 6',
     direita: 'M9 6l6 6-6 6',
+    clipe: 'M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L14.5 7',
     relogio: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z|M12 7v5l3 2',
     buscar: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z|M20 20l-4-4',
     imagem: 'M4 5h16v14H4z|M4 16l5-5 4 4 2-2 5 5|M15 9h.01',
@@ -211,7 +212,24 @@ window.App = (() => {
       return svg;
     },
 
+    // Use sempre com await: no celular (js/nuvem.js) a resposta vem de um diálogo da página.
     confirmar(msg) { return window.confirm(msg); },
+    async baixar(arquivo, nome) {
+      const url = URL.createObjectURL(arquivo);
+      const a = App.el('a', { href: url, download: nome }); document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    },
+    // Abre um arquivo guardado na pasta: imagem num diálogo, PDF em outra aba, o resto é baixado.
+    // HTML e SVG nunca são abertos como página: rodariam código com acesso ao Bit-life.
+    async abrirArquivo(caminho) {
+      const nome = caminho.split('/').pop(); const ext = nome.split('.').pop().toLowerCase();
+      if (/^(png|jpe?g|gif|webp)$/.test(ext)) {
+        const url = await App.store.urlArquivo(caminho);
+        App.dialogo(nome, App.el('img', { src: url, alt: nome, class: 'anexo-imagem' }),
+          [App.el('button', { type: 'button', class: 'secundario', text: 'Baixar', onclick: () => App.tentar(async () => App.baixar(await App.store.lerBinario(caminho), nome), 'Não foi possível baixar') })]).classList.add('grande');
+      } else if (ext === 'pdf' && !App.nuvem) window.open(await App.store.urlArquivo(caminho), '_blank');
+      else await App.baixar(await App.store.lerBinario(caminho), nome);
+    },
 
     async tentar(fn, msgErro = 'Algo deu errado') {
       try { return await fn(); } catch (e) {

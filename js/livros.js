@@ -93,7 +93,7 @@ App.livros = (() => {
       if (ok) { estado.aba = status; dlg.close(); App.toast('Livro salvo.'); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
       const ok = await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir');
       if (ok) { dlg.close(); App.toast('Livro movido para .lixeira/'); }
     };

@@ -224,8 +224,10 @@ App.store = (() => {
     return urls.get(caminho);
   }
 
+  const lerBinario = async caminho => (await arquivo(caminho)).getFile();
+
   return {
-    suportado, escolherPasta, pastaSalva, reconectar, conectado, nomePasta,
+    PASTAS, lerBinario, suportado, escolherPasta, pastaSalva, reconectar, conectado, nomePasta,
     carregarTudo, listar, obter, ler, gravar, alterar, criar, mover, moverParaLixeira,
     existe, gravarBinario, urlArquivo, preferencia,
   };

@@ -286,13 +286,14 @@ const hojeAs = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return 
   await page.getByText('Metas salvas.').waitFor();
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.getByLabel('Refeição', { exact: true }).selectOption('Café da manhã');
-  await page.getByLabel('Alimento', { exact: true }).fill('Ovos | mexidos');
+  await page.getByLabel('Alimento', { exact: true }).fill('Torta da casa | salgada');
   await page.getByLabel('Calorias (kcal)').fill('220');
   await page.getByLabel('Proteína (g)').fill('18');
   await page.getByRole('button', { name: 'Adicionar ao dia' }).click();
   await page.getByText('220 de 2000 kcal (11%)').waitFor();
-  await page.getByLabel('Peso neste dia (kg)').fill('80.5');
-  await page.getByLabel('Peso neste dia (kg)').press('Tab');
+  await page.getByRole('button', { name: 'Progresso' }).click();
+  await page.getByLabel('Peso (kg)').fill('80,5');
+  await page.getByRole('button', { name: 'Salvar peso' }).click();
   await page.getByText('80.5 kg').first().waitFor();
   await page.getByRole('button', { name: 'Receitas' }).click();
   await page.getByRole('button', { name: '+ Nova receita' }).click();

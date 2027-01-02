@@ -3,6 +3,7 @@
 // progresso e receitas.
 //   Dieta/metas.md                     metas diárias
 //   Dieta/Registros/AAAA-MM-DD.md      um dia; totais no frontmatter, refeições numa tabela no corpo
+//   Dieta/alimentos.md                 alimentos que a pessoa ensinou (os que não estão em js/alimentos.js)
 //   Dieta/Receitas/<slug>.md           receitas; ingredientes e preparo no corpo
 App.dieta = (() => {
   const { el } = App;
@@ -74,21 +75,108 @@ App.dieta = (() => {
         el('span', { style: `width:${Math.min(100, pct ?? 0)}%` })));
   }
 
-  function formularioItem(data, redesenhar, inicial = {}) {
-    const f = {
-      refeicao: el('select', {}, REFEICOES.map(r => el('option', { value: r, selected: r === (inicial.refeicao || sugerirRefeicao()), text: r }))),
-      alimento: el('input', { type: 'text', value: inicial.alimento || '', placeholder: 'ex.: arroz, feijão e frango' }),
-      ...Object.fromEntries(MACROS.map(([k]) => [k, el('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: inicial[k] ?? '' })])),
+  // ---- base de alimentos (js/alimentos.js + os que a pessoa ensinou em Dieta/alimentos.md) ----
+  const MEUS = 'Dieta/alimentos.md';
+  const CAB_MEUS = '| Alimento | Medida | kcal | Proteína (g) | Carboidrato (g) | Gordura (g) |';
+  const simples = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const GRAMAS = 'g / ml';
+  const lerMedidas = t => Object.fromEntries(String(t || '').split(';').filter(Boolean).map(m => { const i = m.lastIndexOf(':'); return [m.slice(0, i), Number(m.slice(i + 1))]; }));
+  // por: valores de 1 g em cada medida são calculados por "gramas / 100". Alimentos ensinados por unidade usam 1 unidade = 100.
+  const daBase = App.ALIMENTOS.map(([nome, calorias, proteina_g, carboidrato_g, gordura_g, medidas, outros, aprox]) => ({
+    nome, calorias, proteina_g, carboidrato_g, gordura_g, aprox: !!aprox, medidas: { [GRAMAS]: 1, ...lerMedidas(medidas) },
+    chave: simples(nome), outros: simples(outros) }));
+  function meusAlimentos() {
+    return String(App.store.obter(MEUS)?.corpo || '').split('\n').map(l => l.trim())
+      .filter(l => l.startsWith('|') && !/^\|\s*(-|Alimento\s*\|)/.test(l)).map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()))
+      .filter(c => c.length >= 6 && c[0]).map(c => ({ nome: c[0], ...Object.fromEntries(MACROS.map(([k], i) => [k, num(c[i + 2]) || 0])), meu: true,
+        medidas: c[1] === '100 g' ? { [GRAMAS]: 1 } : { [c[1].replace(/^1\s+/, '')]: 100 }, chave: simples(c[0]), outros: '' }));
+  }
+  // Sem acento e em qualquer ordem: "frango grelhado" acha "Peito de frango grelhado". Os ensinados vêm primeiro.
+  function buscarAlimentos(texto) {
+    const q = simples(texto); if (q.length < 2) return [];
+    const palavras = q.split(' ').filter(p => !['de', 'do', 'da', 'com', 'e', 'o', 'a'].includes(p));
+    const meus = meusAlimentos(); const nomes = new Set(meus.map(a => a.chave));
+    return [...meus, ...daBase.filter(a => !nomes.has(a.chave))].map(a => {
+      const tudo = ` ${a.chave} ${a.outros}`; const sing = p => (p.length > 3 ? p.replace(/s$/, '') : p);
+      if (!palavras.length || !palavras.every(p => tudo.includes(' ' + sing(p)))) return null;
+      const pontos = a.chave === q ? 0 : a.outros.split(' ').includes(sing(q)) ? 1 : ` ${a.chave} `.startsWith(` ${sing(q)} `) ? 2 : a.chave.startsWith(q) ? 3 : a.chave.startsWith(sing(palavras[0])) ? 4 : 5;
+      return { a, pontos: pontos - (a.meu ? 0.5 : 0) + (a.aprox ? 0.3 : 0) };
+    }).filter(Boolean).sort((x, y) => x.pontos - y.pontos || x.a.nome.length - y.a.nome.length).map(x => x.a);
+  }
+  async function aprender(nome, medida, quantidade, valores) {
+    const limpo = s => String(s).replace(/\|/g, '/').trim();
+    const fator = medida === GRAMAS ? 100 / quantidade : 1 / quantidade;
+    const linha = `| ${limpo(nome)} | ${medida === GRAMAS ? '100 g' : '1 ' + medida} | ${MACROS.map(([k]) => arred(valores[k] * fator)).join(' | ')} |`;
+    await App.store.alterar(MEUS, doc => {
+      const linhas = String(doc?.corpo || '').split('\n').filter(l => /^\|/.test(l.trim()) && !/^\|\s*(-|Alimento\s*\|)/.test(l.trim()) && simples(l.split('|')[1]) !== simples(nome));
+      return { meta: { tipo: 'alimentos', ...(doc?.meta || {}) }, corpo: [CAB_MEUS, '|---|---|---|---|---|---|', ...linhas, linha].join('\n') + '\n' };
+    }, { inline: true });
+  }
+  const noPlural = w => (/ão$/.test(w) ? w.replace(/ão$/, 'ões') : /l$/.test(w) ? w.replace(/l$/, 'is') : /r$/.test(w) ? w + 'es' : w + 's');
+  function plural(n, m) { // "2 colheres de sopa", "3 unidades pequenas", "150 g"
+    const v = String(n).replace('.', ',');
+    if (m === GRAMAS) return `${v} g`;
+    const [nome, ...resto] = m.split(' de ');
+    return `${v} ${[n > 1 ? nome.split(' ').map(noPlural).join(' ') : nome, ...resto].join(' de ')}`;
+  }
+
+  function formularioItem(data, redesenhar) {
+    let achado = null;
+    const refeicao = el('select', { onchange: e => { estado.refeicao = e.target.value; } },
+      REFEICOES.map(r => el('option', { value: r, selected: r === (estado.refeicao || sugerirRefeicao()), text: r })));
+    const alimento = el('input', { type: 'text', autocomplete: 'off', placeholder: 'ex.: arroz, peito de frango, banana' });
+    const quantidade = el('input', { type: 'text', inputmode: 'decimal', value: '100' });
+    const medida = el('select', {});
+    const campos = Object.fromEntries(MACROS.map(([k]) => [k, el('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal' })]));
+    const sugestoes = el('ul', { class: 'sugestoes-alimento', 'aria-label': 'Alimentos encontrados' });
+    const aviso = el('p', { class: 'resultado-alimento', role: 'status' });
+    const ajuste = el('details', { class: 'largo ajuste-alimento' }, el('summary', { text: 'Ver ou ajustar os valores' }),
+      el('div', { class: 'grade-form form-refeicao' }, MACROS.map(([k, r, u]) => App.campo(`${r} (${u})`, campos[k], { voz: false }))));
+    const qtd = () => num(quantidade.value.replace(',', '.'));
+    const medidas = lista => {
+      medida.replaceChildren(...lista.map(m => el('option', { value: m, text: m })));
+      if (lista.length > 1 && achado) { medida.value = lista[1]; quantidade.value = '1'; } else if (medida.value === GRAMAS) quantidade.value = '100'; else quantidade.value = '1';
     };
+    const calcular = () => {
+      const q = qtd();
+      if (!achado) {
+        if (alimento.value.trim().length < 2) { aviso.textContent = ''; ajuste.open = false; return; }
+        aviso.textContent = 'Não achei esse alimento. Preencha os valores dessa quantidade uma vez e eu lembro na próxima.'; ajuste.open = true; return;
+      }
+      const g = (q || 0) * achado.medidas[medida.value];
+      for (const [k] of MACROS) campos[k].value = arred(achado[k] * g / 100);
+      campos.calorias.value = Math.round(achado.calorias * g / 100);
+      aviso.replaceChildren(el('strong', { text: `${campos.calorias.value} kcal` }),
+        ` · ${achado.nome}${medida.value !== GRAMAS && !achado.meu ? ` (cerca de ${arred(g)} g)` : ''} · P ${campos.proteina_g.value} g · C ${campos.carboidrato_g.value} g · G ${campos.gordura_g.value} g${achado.aprox ? ' · valor aproximado' : ''}`);
+    };
+    const usar = a => { achado = a; medidas(a ? Object.keys(a.medidas) : [GRAMAS, 'unidade', 'porção']); calcular(); };
+    const mostrar = lista => sugestoes.replaceChildren(...lista.slice(0, 6).map(a => el('li', {}, el('button', { type: 'button', class: 'secundario pequeno', 'aria-pressed': String(a.nome === achado?.nome),
+      text: a.nome, onclick: () => { alimento.value = a.nome; usar(a); mostrar([]); quantidade.focus(); quantidade.select(); } }))));
+    alimento.addEventListener('input', () => {
+      const lista = buscarAlimentos(alimento.value);
+      if (!lista[0] && achado) for (const [k] of MACROS) campos[k].value = '';
+      if (lista[0]?.nome !== achado?.nome) usar(lista[0] || null); else calcular();
+      mostrar(lista);
+    });
+    quantidade.addEventListener('input', calcular); medida.addEventListener('change', () => { quantidade.value = medida.value === GRAMAS ? '100' : '1'; calcular(); });
+    usar(null);
     const add = async () => {
-      if (!f.alimento.value.trim()) { f.alimento.focus(); App.toast('Escreva o que comeu.', 'erro'); return; }
-      const item = { refeicao: f.refeicao.value, alimento: f.alimento.value.trim(), ...Object.fromEntries(MACROS.map(([k]) => [k, num(f[k].value) || 0])) };
-      if (await adicionarItem(data, item)) { redesenhar(); }
+      const nome = alimento.value.trim(); const q = qtd();
+      if (!nome) { alimento.focus(); App.toast('Escreva o que comeu.', 'erro'); return; }
+      if (!(q > 0)) { quantidade.focus(); App.toast('Digite a quantidade.', 'erro'); return; }
+      const valores = Object.fromEntries(MACROS.map(([k]) => [k, Math.max(0, num(campos[k].value) || 0)]));
+      if (!achado && campos.calorias.value === '') { ajuste.open = true; campos.calorias.focus(); App.toast('Não achei esse alimento. Digite pelo menos as calorias.', 'erro'); return; }
+      const item = { refeicao: refeicao.value, alimento: `${achado ? achado.nome : nome} (${plural(q, medida.value)})`, ...valores };
+      if (!(await adicionarItem(data, item))) return;
+      if (!achado) await salvarErro(aprender(nome, medida.value, q, valores));
+      redesenhar(); document.getElementById('dieta-alimento')?.focus();
     };
-    return el('div', { class: 'grade-form form-refeicao' },
-      App.campo('Refeição', f.refeicao, { voz: false }),
-      App.campo('Alimento', f.alimento),
-      MACROS.map(([k, r, u]) => App.campo(`${r} (${u})`, f[k], { voz: false })),
+    alimento.id = 'dieta-alimento';
+    for (const c of [alimento, quantidade]) c.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    return el('div', { class: 'grade-form form-refeicao form-alimento' },
+      App.campo('Alimento', alimento, { largo: true }), sugestoes,
+      App.campo('Quantidade', quantidade, { voz: false }), App.campo('Medida', medida, { voz: false }), App.campo('Refeição', refeicao, { voz: false }),
+      aviso, ajuste,
       el('div', { class: 'acoes largo' }, el('span', { class: 'espaco' }), el('button', { type: 'button', text: 'Adicionar ao dia', onclick: add })));
   }
   function sugerirRefeicao() {
@@ -102,8 +190,6 @@ App.dieta = (() => {
     const m = metas();
     const t = totais(itens);
     const redesenhar = () => render(container);
-    const peso = el('input', { type: 'number', min: 0, step: 0.1, inputmode: 'decimal', value: doc?.meta.peso_kg ?? '',
-      onchange: async e => { const v = num(e.target.value); await salvarErro(alterarDia(data, () => ({ extra: { peso_kg: v } }))); redesenhar(); } });
     const agua = Number(doc?.meta.agua_ml) || 0;
     const somarAgua = async ml => { await salvarErro(alterarDia(data, ({ meta }) => ({ extra: { agua_ml: Math.max(0, (Number(meta.agua_ml) || 0) + ml) } }))); redesenhar(); };
     const remover = async alvo => {
@@ -121,20 +207,6 @@ App.dieta = (() => {
         el('input', { type: 'date', value: data, 'aria-label': 'Dia', onchange: e => { if (e.target.value) { estado.data = e.target.value; redesenhar(); } }, style: 'width:auto' }),
         el('button', { type: 'button', class: 'secundario', 'aria-label': 'Próximo dia', onclick: () => { estado.data = App.somarDias(data, 1); redesenhar(); } }, App.icone('direita')),
         data !== App.hoje() ? el('button', { type: 'button', class: 'secundario', text: 'Hoje', onclick: () => { estado.data = App.hoje(); redesenhar(); } }) : null),
-      el('div', { class: 'duas-colunas-largas' },
-        el('section', { class: 'caixa', 'aria-labelledby': 'titulo-macros' },
-          el('h2', { id: 'titulo-macros', text: 'Calorias e macros' }),
-          MACROS.map(([k, r, u]) => barraMeta(r, t[k], num(m[k]), u)),
-          barraMeta('Água', agua, num(m.agua_ml), 'ml'),
-          el('div', { class: 'acoes' },
-            el('span', { class: 'dica', text: 'Água:' }),
-            [250, 500].map(ml => el('button', { type: 'button', class: 'secundario pequeno', text: `+${ml} ml`, onclick: () => somarAgua(ml) })),
-            el('button', { type: 'button', class: 'secundario pequeno', text: '−250 ml', onclick: () => somarAgua(-250) })),
-          !Object.keys(m).some(k => num(m[k])) ? el('p', { class: 'aviso suave', text: 'Defina suas metas na aba Metas para ver o quanto falta.' }) : null),
-        el('section', { class: 'caixa', 'aria-labelledby': 'titulo-peso' },
-          el('h2', { id: 'titulo-peso', text: 'Peso' }),
-          App.campo('Peso neste dia (kg)', peso, { voz: false }),
-          resumoPeso())),
       el('section', { class: 'caixa', 'aria-labelledby': 'titulo-add' },
         el('h2', { id: 'titulo-add', text: 'Adicionar alimento' }),
         formularioItem(data, redesenhar),
@@ -147,7 +219,16 @@ App.dieta = (() => {
             el('span', {}, el('span', { text: it.alimento }), el('span', { class: 'dica', text: ` · P ${it.proteina_g} g · C ${it.carboidrato_g} g · G ${it.gordura_g} g` })),
             el('span', { class: 'acoes' }, el('strong', { text: `${it.calorias} kcal` }),
               el('button', { type: 'button', class: 'icone', 'aria-label': `Remover ${it.alimento}`, onclick: () => remover(it) }, App.icone('lixeira')))))))) :
-          el('p', { class: 'vazio', text: 'Nada registrado neste dia.' })));
+          el('p', { class: 'vazio', text: 'Nada registrado neste dia.' })),
+      el('section', { class: 'caixa', 'aria-labelledby': 'titulo-macros' },
+        el('h2', { id: 'titulo-macros', text: 'Calorias e macros' }),
+        MACROS.map(([k, r, u]) => barraMeta(r, t[k], num(m[k]), u)),
+        barraMeta('Água', agua, num(m.agua_ml), 'ml'),
+        el('div', { class: 'acoes' },
+          el('span', { class: 'dica', text: 'Água:' }),
+          [250, 500].map(ml => el('button', { type: 'button', class: 'secundario pequeno', text: `+${ml} ml`, onclick: () => somarAgua(ml) })),
+          el('button', { type: 'button', class: 'secundario pequeno', text: '−250 ml', onclick: () => somarAgua(-250) })),
+        !Object.keys(m).some(k => num(m[k])) ? el('p', { class: 'aviso suave', text: 'Defina suas metas na aba Metas para ver o quanto falta.' }) : null));
   }
 
   // Últimos pesos registrados (dias com peso_kg).
@@ -183,7 +264,16 @@ App.dieta = (() => {
     return { peso: ultimo.peso_kg, data: ultimo.data, variacao7: ha7 ? arred(ultimo.peso_kg - ha7.peso_kg) : null };
   }
 
-  function abaProgresso() {
+  function abaProgresso(container) {
+    const dia = el('input', { type: 'date', value: App.hoje(), max: App.hoje() });
+    const peso = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 82,5' });
+    const pesoDoDia = () => { peso.value = String(App.store.obter(caminhoDia(dia.value))?.meta.peso_kg ?? '').replace('.', ','); };
+    dia.addEventListener('change', pesoDoDia); pesoDoDia();
+    const salvarPeso = async () => {
+      const v = num(peso.value.trim().replace(',', '.'));
+      if (!dia.value || (peso.value.trim() && !(v > 0 && v < 500))) { peso.focus(); App.toast('Digite um peso válido, como 82,5.', 'erro'); return; }
+      if (await salvarErro(alterarDia(dia.value, () => ({ extra: { peso_kg: v } })))) { App.toast(v ? 'Peso salvo.' : 'Peso apagado.'); render(container); }
+    };
     const dias = historico(90);
     const pesos = dias.filter(m => num(m.peso_kg)).map(m => ({ rotulo: App.fmtData(m.data).slice(0, 5), valor: Number(m.peso_kg) }));
     const comKcal = dias.filter(m => num(m.calorias));
@@ -192,6 +282,11 @@ App.dieta = (() => {
     const m = metas();
     const naMeta = num(m.calorias) ? comKcal.filter(d => Math.abs(d.calorias - m.calorias) <= m.calorias * 0.1).length : null;
     return el('div', {},
+      el('section', { class: 'caixa', 'aria-labelledby': 'titulo-peso' },
+        el('h2', { id: 'titulo-peso', text: 'Peso' }),
+        el('div', { class: 'grade-form' }, App.campo('Dia', dia, { voz: false }), App.campo('Peso (kg)', peso, { voz: false }),
+          el('div', { class: 'acoes alinhar-base' }, el('button', { type: 'button', text: 'Salvar peso', onclick: salvarPeso }))),
+        resumoPeso()),
       el('section', { class: 'caixa' },
         el('h2', { text: 'Peso nos últimos 90 dias' }),
         pesos.length ? App.grafico(pesos, { unidade: ' kg', meta: num(m.peso_meta_kg) ?? undefined,
@@ -244,7 +339,7 @@ App.dieta = (() => {
       if (ok) { dlg.close(); App.toast('Receita salva.'); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
       if (await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir')) dlg.close();
     };
     const dlg = App.dialogo(doc ? 'Editar receita' : 'Nova receita', el('div', { class: 'grade-form' },
@@ -312,7 +407,7 @@ App.dieta = (() => {
 
   function render(container) {
     const ABAS = { hoje: 'Hoje', progresso: 'Progresso', receitas: 'Receitas', metas: 'Metas' };
-    const conteudo = { hoje: () => abaHoje(container), progresso: abaProgresso, receitas: abaReceitas, metas: () => abaMetas(container) }[estado.aba]();
+    const conteudo = { hoje: () => abaHoje(container), progresso: () => abaProgresso(container), receitas: abaReceitas, metas: () => abaMetas(container) }[estado.aba]();
     container.replaceChildren(
       el('header', { class: 'cabecalho-tela' }, el('h1', { text: 'Dieta' })),
       el('div', { class: 'alternador abas', role: 'group', 'aria-label': 'Seção da dieta' },
@@ -320,5 +415,5 @@ App.dieta = (() => {
       conteudo);
   }
 
-  return { render, resumoDia, pesoAtual, metas };
+  return { render, resumoDia, pesoAtual, metas, buscarAlimentos };
 })();

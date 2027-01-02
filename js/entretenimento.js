@@ -103,7 +103,7 @@ App.entretenimento = (() => {
       if (ok) { estado.aba = status; dlg.close(); App.toast('Salvo.'); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
       const ok = await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir');
       if (ok) { dlg.close(); App.toast('Movido para .lixeira/'); }
     };

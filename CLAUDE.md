@@ -95,6 +95,8 @@ js/
   arte.js             # galeria de referências (imagens em Arte/imagens/)
   agenda.js           # agendas externas no calendário: F1, NFL, futebol, vestibulares, .ics
   habitos.js          # página Hábitos: check-in, grade do mês, estatísticas
+  nuvem.js            # só na versão do celular: troca a pasta por um banco privado no artefato do claude.ai
+  alimentos.js        # base de calorias da Dieta
   dieta.js            # página Dieta: refeições/macros, água, peso, metas, progresso, receitas
   financeiro.js       # página Finanças (rota #/financas): entradas, saídas, planejados por data
   estudo.js           # página Estudo com abas (#/estudo/hoje|notas|cadernos|simulados)
@@ -186,6 +188,9 @@ Campos obrigatórios por tipo (`tipo` sempre presente para identificar o arquivo
   — aba "Planejamento" em Finanças (`js/planejamento.js`). O `guardado` não mexe no Caixa.
 - **desejo** (`Financeiro/Desejos/<slug>.md`, fotos em `Financeiro/Desejos/imagens/`): `tipo, titulo, preco, imagem
   ou imagem_url, link, comprado, criado` (o preço é digitado em reais) — aba "Lista de desejos" em Finanças (`js/desejos.js`).
+- **alimentos** (`Dieta/alimentos.md`): alimentos que a pessoa ensinou (tabela no corpo). A base fixa fica em `js/alimentos.js`
+  (TACO/Unicamp, por 100 g, com medidas caseiras; o último campo `1` = valor aproximado, fora da TACO).
+- **anexos de tarefa:** `anexos` na tarefa é uma lista de caminhos em `Tarefas/anexos/`. Abrir sempre por `App.abrirArquivo`.
 - **metas_dieta:** `tipo, calorias, proteina_g, carboidrato_g, gordura_g, agua_ml, peso_meta_kg`.
 - **dieta_dia:** `tipo, data, peso_kg, agua_ml, calorias, proteina_g, carboidrato_g, gordura_g`
   (totais recalculados) — corpo: tabela `| Refeição | Alimento | kcal | Proteína (g) | Carboidrato (g) | Gordura (g) |`.
@@ -435,3 +440,10 @@ encerra só no fim do período.
   transcrita, pede o resumo ao Workers AI (binding `AI`) e devolve um rascunho; a pessoa revisa e salva (`fonte` = link).
   Limite por dia no servidor (15 por IP, 120 no total) contado no D1 `bitlife-limites` (binding `DB`, `limites.sql`).
   Legenda curta e sem fala: não usa a IA, abre a nota para completar. Reels só tem a legenda.
+
+## Versão do celular (artefato do claude.ai)
+
+`python celular/gerar.py` cria `celular/index.html`; publique esse arquivo como `index.html`, mais `css/` e `js/`, no artefato.
+`js/nuvem.js` imita a interface de pastas do navegador em cima do banco do artefato (`data/users/<id>`, privado por conta), então
+os outros módulos não mudam. Use `await App.confirmar(...)`, `App.baixar` e `App.abrirArquivo`: `confirm`, download e `window.open`
+não funcionam lá. Buscas na internet e capas por link também não. Os dados não vão no código publicado.

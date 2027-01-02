@@ -178,7 +178,7 @@ App.calendario = (() => {
       }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
       const ok = await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir');
       if (ok) { dlg.close(); App.toast('Evento movido para .lixeira/'); }
     };

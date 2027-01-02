@@ -62,6 +62,7 @@
   App.escolherPasta = escolher;
 
   async function boasVindas() {
+    if (App.nuvem) return App.nuvem.iniciar(principal); // versão do celular
     if (!App.store.suportado()) {
       principal.replaceChildren(el('section', { class: 'boas-vindas' },
         el('h1', { text: 'Navegador não suportado' }),

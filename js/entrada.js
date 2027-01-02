@@ -43,7 +43,7 @@ App.entrada = (() => {
         el('button', { type: 'button', class: 'secundario', text: 'Virar nota',
           onclick: () => App.notas.editar(null, { titulo: primeiraLinha(d), corpo: d.corpo.trim() }, () => descartar(d)) }),
         el('button', { type: 'button', class: 'icone', 'aria-label': 'Descartar', title: 'Descartar (vai para .lixeira/)',
-          onclick: () => { if (App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
+          onclick: async () => { if (await App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
   }
 
   // Versão compacta (página de Tarefas): campo de uma linha + botão, capturas em cartões pequenos.
@@ -64,7 +64,7 @@ App.entrada = (() => {
         el('button', { type: 'button', class: 'secundario pequeno', text: 'Nota', title: 'Virar nota',
           onclick: () => App.notas.editar(null, { titulo: primeiraLinha(d), corpo: d.corpo.trim() }, () => descartar(d)) }),
         el('button', { type: 'button', class: 'icone pequeno', 'aria-label': 'Descartar', title: 'Descartar (vai para .lixeira/)',
-          onclick: () => { if (App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
+          onclick: async () => { if (await App.confirmar('Mover esta captura para a lixeira?')) descartar(d); } }, App.icone('lixeira'))));
   }
 
   // Seção usada na página de Tarefas: captura rápida + o que está esperando para ser organizado.

@@ -43,6 +43,7 @@ App.preferencias = (() => {
 
   function secaoPasta() {
     if (!App.store.conectado()) return null;
+    if (App.nuvem) return App.nuvem.secao(() => dlg?.close());
     return el('section', { class: 'pref-secao' },
       el('h3', { text: 'Pasta dos seus arquivos' }),
       el('p', { text: App.store.nomePasta() }),

@@ -273,7 +273,7 @@ App.financeiro = (() => {
     });
     const dlg = App.dialogo('Editar lançamento', f.no, [
       el('button', { type: 'button', class: 'perigo', text: 'Excluir', onclick: async () => {
-        if (App.confirmar(`Excluir "${item.descricao}" (${brl(item.valor)})?`) && await salvarErro(remover(item))) dlg.close();
+        if (await App.confirmar(`Excluir "${item.descricao}" (${brl(item.valor)})?`) && await salvarErro(remover(item))) dlg.close();
       } }),
       el('span', { class: 'espaco' }),
       el('button', { type: 'button', class: 'secundario', text: 'Cancelar', onclick: () => dlg.close() }),
@@ -302,7 +302,7 @@ App.financeiro = (() => {
         item.situacao === 'previsto' ? el('button', { type: 'button', class: 'icone', title: 'Marcar como feito', 'aria-label': `Marcar ${item.descricao} como feito`,
           onclick: async () => { if (await salvarErro(marcarFeito(item))) redesenhar(); } }, App.icone('check')) : null,
         el('button', { type: 'button', class: 'icone', title: 'Excluir', 'aria-label': `Excluir ${item.descricao}`,
-          onclick: async () => { if (App.confirmar(`Excluir "${item.descricao}" (${brl(item.valor)})?`) && await salvarErro(remover(item))) redesenhar(); } }, App.icone('lixeira'))));
+          onclick: async () => { if (await App.confirmar(`Excluir "${item.descricao}" (${brl(item.valor)})?`) && await salvarErro(remover(item))) redesenhar(); } }, App.icone('lixeira'))));
   }
 
   // Lançamentos do mês em ordem de data, do início ao fim do mês.
@@ -453,7 +453,7 @@ App.financeiro = (() => {
         el('strong', { class: 'lancamento-valor', text: '− ' + brl(d.meta.valor) }),
         el('span', { class: 'acoes' }, el('button', { type: 'button', class: 'secundario pequeno', text: 'Cancelar', 'aria-label': `Cancelar assinatura ${d.meta.descricao}`,
           onclick: async () => {
-            if (!App.confirmar(`Cancelar a assinatura "${d.meta.descricao}"? Os lançamentos já feitos ficam; os planejados dos próximos meses saem.`)) return;
+            if (!await App.confirmar(`Cancelar a assinatura "${d.meta.descricao}"? Os lançamentos já feitos ficam; os planejados dos próximos meses saem.`)) return;
             if (await salvarErro(cancelarAssinatura(d))) { App.toast('Assinatura cancelada.'); redesenhar(); }
           } })))))
         : el('p', { class: 'vazio', text: 'Nenhuma. Ao lançar um gasto, marque "Assinatura" para ele se repetir todo mês.' }),

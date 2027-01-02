@@ -76,7 +76,7 @@ App.desejos = (() => {
       if (ok) { dlg.close(); App.toast('Item salvo na lista de desejos.'); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
       const ok = await App.tentar(async () => {
         if (m.imagem && await App.store.existe(m.imagem)) await App.store.moverParaLixeira(m.imagem, { avisar: false });
         await App.store.moverParaLixeira(doc.caminho); return true;

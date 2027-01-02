@@ -121,8 +121,8 @@ App.habitos = (() => {
             i > 0 ? el('button', { type: 'button', class: 'icone', 'aria-label': `Subir ${h}`, onclick: () => { const l = itens.slice(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; salvar(l); } }, App.icone('cima')) : el('span', { class: 'espaco-icone', 'aria-hidden': 'true' }),
             el('button', { type: 'button', class: 'link-acao', title: ehHabito ? 'Passar para métricas (sem XP)' : 'Passar para hábitos (dá XP)', text: ehHabito ? 'virar métrica' : 'dar XP',
               onclick: () => (ehHabito ? salvarAmbas(habitos.filter(x => x !== h), [...metricas, h]) : salvarAmbas([...habitos, h], metricas.filter(x => x !== h))) }),
-            el('button', { type: 'button', class: 'icone', 'aria-label': `Remover ${h}`, onclick: () => {
-              if (App.confirmar(`Tirar "${h}" da lista? O histórico dos dias passados continua salvo.`)) salvar(itens.filter(x => x !== h));
+            el('button', { type: 'button', class: 'icone', 'aria-label': `Remover ${h}`, onclick: async () => {
+              if (await App.confirmar(`Tirar "${h}" da lista? O histórico dos dias passados continua salvo.`)) salvar(itens.filter(x => x !== h));
             } }, App.icone('lixeira')))))) : el('p', { class: 'vazio', text: 'Nenhuma.' }),
         el('div', { class: 'campo-linha' }, el('div', { class: 'espaco' }, App.campo(ehHabito ? 'Novo hábito' : 'Nova métrica', novo, { voz: false })),
           App.campo('Conta no equilíbrio como', area, { voz: false }),

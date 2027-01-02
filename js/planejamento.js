@@ -63,7 +63,7 @@ App.planejamento = (() => {
       if (ok) { dlg.close(); App.toast('Plano salvo.'); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${m.titulo}" para a lixeira?`)) return;
       if (await App.tentar(async () => { await App.store.moverParaLixeira(doc.caminho); return true; }, 'Não foi possível excluir')) dlg.close();
     };
     const dlg = App.dialogo(doc ? 'Editar plano' : 'Novo plano', el('div', { class: 'grade-form' },

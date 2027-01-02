@@ -213,7 +213,7 @@ App.desafios = (() => {
         listas: [...(d.listasOutros || [])].slice(0, MAX_PARTICIPANTES).map(([id, x]) => [id, x.nome, x.lista.slice(0, MAX_LISTA).map(itemPacote)]) } : {}),
     };
   }
-  const link = doc => `${location.origin}${location.pathname}#/desafio?d=${C().codificar(pacote(info(doc)))}`;
+  const link = doc => `${App.nuvem?.endereco || location.origin + location.pathname}#/desafio?d=${C().codificar(pacote(info(doc)))}`;
 
   function lerPacote() {
     const bruto = new URLSearchParams(location.hash.split('?')[1] || '').get('d');
@@ -581,7 +581,7 @@ App.desafios = (() => {
   }
 
   async function tirarDaLista(d, f) {
-    if (!App.confirmar(`Tirar "${f.titulo}" da lista do desafio? O livro continua na sua Leitura.`)) return;
+    if (!await App.confirmar(`Tirar "${f.titulo}" da lista do desafio? O livro continua na sua Leitura.`)) return;
     await App.tentar(() => gravarLista(d.doc, l => l.filter(x => chave(x.titulo) !== chave(f.titulo))).then(() => true), 'Não foi possível tirar o livro');
   }
 
@@ -827,7 +827,7 @@ App.desafios = (() => {
     const eu = linhas.find(p => p.eu);
     const ganhei = venci(d, linhas);
     const excluir = async () => {
-      if (!App.confirmar(`Mover o desafio "${m.titulo || d.doc.nome}" para a lixeira? Seus livros e filmes continuam onde estão.`)) return;
+      if (!await App.confirmar(`Mover o desafio "${m.titulo || d.doc.nome}" para a lixeira? Seus livros e filmes continuam onde estão.`)) return;
       if (await App.tentar(() => App.store.moverParaLixeira(d.doc.caminho).then(() => true), 'Não foi possível excluir')) App.toast('Desafio movido para .lixeira/');
     };
     return el('li', { class: 'caixa desafio' + (fim ? ' encerrado' : '') },

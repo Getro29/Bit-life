@@ -391,7 +391,7 @@ App.catalogo = (() => {
   async function removerCapas(docs) {
     const com = docs.filter(d => d.meta.capa);
     if (!com.length) { App.toast('Nenhum item tem capa.'); return; }
-    if (!App.confirmar(`Remover a capa de ${com.length} item(ns)? Depois dá para buscar de novo com "Atualizar".`)) return;
+    if (!await App.confirmar(`Remover a capa de ${com.length} item(ns)? Depois dá para buscar de novo com "Atualizar".`)) return;
     App.emLote = true;
     try { for (const d of com) await App.tentar(() => App.store.gravar(d.caminho, { ...d.meta, capa: null }, d.corpo), 'Não foi possível salvar'); }
     finally { App.emLote = false; App.emit('dados'); }

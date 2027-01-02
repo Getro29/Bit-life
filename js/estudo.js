@@ -102,7 +102,7 @@ App.estudo = (() => {
       rodando() ? el('button', { type: 'button', onclick: () => { pausar(); redesenhar(); } }, App.icone('pausa'), ' Pausar')
         : el('button', { type: 'button', onclick: () => { continuar(); redesenhar(); } }, App.icone('play'), ' Continuar'),
       el('button', { type: 'button', class: 'secundario', text: 'Concluir e registrar', onclick: async () => { await concluir(); redesenhar(); } }),
-      el('button', { type: 'button', class: 'secundario', text: 'Zerar', onclick: () => { if (App.confirmar('Zerar o temporizador sem registrar o tempo?')) { zerar(); redesenhar(); } } }))
+      el('button', { type: 'button', class: 'secundario', text: 'Zerar', onclick: async () => { if (await App.confirmar('Zerar o temporizador sem registrar o tempo?')) { zerar(); redesenhar(); } } }))
       : el('div', { class: 'acoes' }, el('button', { type: 'button', onclick: comecar }, App.icone('play'), ' Começar'));
     const hoje = Number(App.diario.meta(App.hoje()).estudo_minutos) || 0;
 
@@ -199,7 +199,7 @@ App.estudo = (() => {
       if (ok) { if (!doc) App.gamificacao.registrarEvento('simulado_feito', ok.caminho, { percentual: meta.percentual }); dlg.close(); App.toast(`Simulado salvo: ${meta.percentual}% de acerto.`); }
     };
     const excluir = async () => {
-      if (!App.confirmar('Mover este simulado para a lixeira?')) return;
+      if (!await App.confirmar('Mover este simulado para a lixeira?')) return;
       if (await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir')) dlg.close();
     };
     const dlg = App.dialogo(doc ? 'Editar simulado' : 'Novo simulado', el('div', { class: 'grade-form' },

@@ -157,7 +157,7 @@ App.arte = (() => {
   }
 
   async function excluir(doc, dlg) {
-    if (!App.confirmar(`Mover "${titulo(doc)}" e a imagem para a lixeira?`)) return;
+    if (!await App.confirmar(`Mover "${titulo(doc)}" e a imagem para a lixeira?`)) return;
     const ok = await App.tentar(async () => {
       if (doc.meta.imagem && await App.store.existe(doc.meta.imagem)) await App.store.moverParaLixeira(doc.meta.imagem, { avisar: false });
       await App.store.moverParaLixeira(doc.caminho);

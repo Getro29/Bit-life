@@ -1104,3 +1104,21 @@ body.arrastando-desejo .desejo-capa img { pointer-events: none; }
 @media (max-width: 640px) {
   .abas-financas { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* Dieta: busca de alimento */
+.form-alimento > .campo:nth-child(2) { grid-column: auto; }
+.sugestoes-alimento { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sugestoes-alimento:empty { display: none; }
+.resultado-alimento { grid-column: 1 / -1; margin: 0; }
+.resultado-alimento:empty { display: none; }
+.ajuste-alimento summary { cursor: pointer; }
+.ajuste-alimento .grade-form { margin-top: 12px; }
+.ajuste-alimento, .form-alimento > .largo { grid-column: 1 / -1; }
+
+/* Anexos das tarefas */
+button.selo.anexo { border: 1px solid var(--borda); cursor: pointer; font-weight: 500; max-width: 220px; overflow: hidden; text-overflow: ellipsis; box-shadow: none; }
+.selo.anexo .ico { width: 13px; height: 13px; vertical-align: -2px; }
+.lista-anexos { list-style: none; margin: 0 0 8px; padding: 0; }
+.lista-anexos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.rotulo-anexos { font-weight: 600; }
+.anexo-imagem { max-width: 100%; height: auto; display: block; margin: 0 auto; }

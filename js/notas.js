@@ -88,7 +88,7 @@ App.notas = (() => {
       if (ok) { estado.selecionada = ok.caminho; dlg.close(); App.toast('Nota salva.'); aoSalvar?.(ok); }
     };
     const excluir = async () => {
-      if (!App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
+      if (!await App.confirmar(`Mover "${titulo(doc)}" para a lixeira?`)) return;
       const ok = await App.tentar(() => App.store.moverParaLixeira(doc.caminho).then(() => true), 'Não foi possível excluir');
       if (ok) { estado.selecionada = null; dlg.close(); App.toast('Nota movida para .lixeira/'); }
     };
